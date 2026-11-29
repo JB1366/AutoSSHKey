@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.1.0"
+SCRIPT_VERSION="1.1.1"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -373,8 +373,6 @@ do_update() {
             rm -f "$TEMP_SCRIPT" "$TEMP_SIG"
 
             chmod 755 "$REPORT_SCRIPT" 2>/dev/null
-            last_update
-            inject_menu
             return 0
         else
             echo -e "\n$RD[!] Signature verification failed! Aborting update.$NC"
