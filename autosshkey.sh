@@ -713,11 +713,11 @@ ssh_keys() {
 	SSH_KEY="/root/.ssh/id_dropbear"
 
     if [ ! -f "$SS_FILE" ]; then echo "#!/bin/sh" > "$SS_FILE" && chmod 755 "$SS_FILE"; fi
-    if ! grep -q "id_dropbear" "$SS_FILE"; then
+    if ! grep -q "## sshpairs" "$SS_FILE"; then
         echo -e "\n$GR[+] Adding RSA Key to services-start for persistence on reboots...$NC\n"
         echo "cp /jffs/.ssh/id_dropbear /tmp/home/root/.ssh/id_dropbear ## sshpairs persistence" >> "$SS_FILE"
     fi
-    if ! grep -q "known_hosts" "$SS_FILE"; then
+    if ! grep -q "## known_hosts" "$SS_FILE"; then
         echo -e "\n$GR[+] Adding known_hosts to services-start for persistence on reboots...$NC\n"
         echo "cp /jffs/.ssh/known_hosts /tmp/home/root/.ssh/known_hosts ## known_hosts persistence" >> "$SS_FILE"
     fi
