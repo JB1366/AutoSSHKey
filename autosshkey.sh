@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.1.1"
+SCRIPT_VERSION="1.2.0"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -81,7 +81,7 @@ install_menu() {
                     froze || continue
                     case "$choice" in
                         2) do_uninstall ;;
-                        3) ssh_keys ;;
+                        3) ssh_keys; exit 0 ;;
                         4) del_ssh_keys ;;
                         5) echo -e "\n$BL════════════════════ Authorized Keys ══════════════════════$NC\n"
                             if [ -f "/root/.ssh/authorized_keys" ]; then
@@ -301,12 +301,6 @@ do_install() {
 		echo -e "$RD[!]Error: Failed to restart script!$NC" >&2; exit 1
 	fi
 
-	if [ -f "$SSH_KEY" ]; then
-        node_auth
-	else
-        ssh_keys || return 1
-    fi
-
     echo -e "\n$GR[+] Processing Auto SSH-Key Files...$NC\n"
 
     mkdir -p "$(dirname "$PROFILE_ADD")"
@@ -316,11 +310,17 @@ do_install() {
         echo -e "\n$GR[+] Adding alias 'as' to $PROFILE_ADD$NC"
     fi
 
+    if [ -f "$SSH_KEY" ]; then
+        node_auth
+	else
+        ssh_keys || return 1
+    fi
+
     SCRIPT_VERSION="$REMOTE_VERSION"
     curl -fsL "$COUNT2" >/dev/null 2>&1 &
     sys_log "(v$REMOTE_VERSION) successfully installed."
-    echo -e "$GR[✓] SUCCESS: Installation complete!$NC\n"
-	pause
+    echo -e "$GR[✓] SUCCESS: Installation complete!$NC\n\n"
+	exit 0
 }
 
 get_pubkey() {
@@ -459,49 +459,47 @@ ScriptUpdateFromAMTM() {
 
 }
 
-wr_sha256() {
-    local file="$1" hash=""
-    [ -f "$file" ] || return 1
-    if command -v sha256sum >/dev/null 2>&1; then
-        hash=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
-    elif command -v busybox >/dev/null 2>&1 && busybox sha256sum "$file" >/dev/null 2>&1; then
-        hash=$(busybox sha256sum "$file" 2>/dev/null | awk '{print $1}')
-    elif command -v openssl >/dev/null 2>&1; then
-        hash=$(openssl dgst -sha256 "$file" 2>/dev/null | awk '{print $NF}')
-    fi
-    [ "${#hash}" -eq 64 ] || return 1
-    printf '%s\n' "$hash"
-}
-
 check_github() {
-    case "$BRANCH" in
-        1) GIT="JB1366"; BRANCH_NAME="Development"; DEV="D" ;;
-        *) GIT="JB1366"; BRANCH_NAME="main"; DEV="" ;;
-    esac
+    local remote_tmp rc=1
+    case "$BRANCH" in 1) BRANCH_NAME="Development"; DEV="D" ;; *) BRANCH_NAME="main"; DEV="" ;; esac
+    GITHUB="https://raw.githubusercontent.com/JB1366/AutoSSHKey/$BRANCH_NAME/autosshkey.sh"
+    remote_tmp="/tmp/wr_remote.$$.tmp"
+    REMOTE_VERSION=""; LOCAL_HASH=""; REMOTE_HASH=""
 
-    GITHUB="https://raw.githubusercontent.com/$GIT/AutoSSHKey/$BRANCH_NAME/autosshkey.sh"
-
-    REMOTE_TMP="/tmp/wr_remote.tmp"; LOCAL_HASH=""; REMOTE_HASH=""
-    if curl -sfL --retry 3 "$GITHUB" -o "$REMOTE_TMP" 2>/dev/null && [ -s "$REMOTE_TMP" ]; then
-        REMOTE_VERSION=$(grep "SCRIPT_VERSION=" "$REMOTE_TMP" | head -n 1 | cut -d'"' -f2 | tr -cd '0-9.')
-        LOCAL_HASH=$(wr_sha256 "$REPORT_SCRIPT" 2>/dev/null)
-        REMOTE_HASH=$(wr_sha256 "$REMOTE_TMP" 2>/dev/null)
-        if [ -z "$LOCAL_HASH" ] || [ -z "$REMOTE_HASH" ]; then
+    if curl -sfL --connect-timeout 5 --max-time 15 --retry 3 "$GITHUB" -o "$remote_tmp" 2>/dev/null && [ -s "$remote_tmp" ]; then
+        REMOTE_VERSION=$(awk -F'"' '/^SCRIPT_VERSION="/ { gsub(/[^0-9.]/, "", $2); print $2; exit }' "$remote_tmp")
+        if [ -n "$REMOTE_VERSION" ]; then
+            rc=0
             if [ -f "$REPORT_SCRIPT" ]; then
-                if cmp -s "$REPORT_SCRIPT" "$REMOTE_TMP"; then
-                    LOCAL_HASH="same"
-                    REMOTE_HASH="same"
+                if cmp -s "$REPORT_SCRIPT" "$REPORT_SCRIPT" >/dev/null 2>&1; then
+                    if cmp -s "$REPORT_SCRIPT" "$remote_tmp" >/dev/null 2>&1; then
+                        LOCAL_HASH="same"; REMOTE_HASH="same"
+                    else
+                        LOCAL_HASH="local"; REMOTE_HASH="remote"
+                    fi
                 else
-                    LOCAL_HASH="local"
-                    REMOTE_HASH="remote"
+                    LOCAL_HASH=$(do_hash_check "$REPORT_SCRIPT" 2>/dev/null)
+                    REMOTE_HASH=$(do_hash_check "$remote_tmp" 2>/dev/null)
+                    if [ -z "$LOCAL_HASH" ] || [ -z "$REMOTE_HASH" ]; then
+                        LOCAL_HASH=""; REMOTE_HASH=""
+                    fi
                 fi
             fi
         fi
-    else
-        REMOTE_VERSION=""
-        REMOTE_HASH=""
     fi
-    rm -f "$REMOTE_TMP"
+
+    rm -f "$remote_tmp"
+    return "$rc"
+}
+
+do_hash_check() {
+    local file="$1" hash=""
+    [ -f "$file" ] || return 1
+    hash=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
+    [ "${#hash}" -eq 64 ] || hash=$(busybox sha256sum "$file" 2>/dev/null | awk '{print $1}')
+    [ "${#hash}" -eq 64 ] || hash=$(openssl dgst -sha256 "$file" 2>/dev/null | awk '{print $NF}')
+    [ "${#hash}" -eq 64 ] || return 1
+    printf '%s\n' "$hash"
 }
 
 set_github_branch() {
@@ -686,7 +684,16 @@ ssh_keys() {
             printf "$BL\n[i]$NC Stored RSA key detected in $BL/jffs/.ssh/$NC Proceed? (y/n): "; read -r update
             case "$update" in y|Y) break ;; n|N) return ;; *) freeze 2 ;; esac
         done
-        echo -e "\n$GR[!]  Linking and configuring...$NC"
+
+        echo -e "\n$GR[!] Linking and configuring...$NC\n"
+        echo -e "\n$GR[+] Public key to enter in WebUI:$NC\n"
+        if [ -f "/jffs/.ssh/id_dropbear" ]; then
+            dropbearkey -y -f "/jffs/.ssh/id_dropbear" | grep "^ssh-rsa"
+        elif [ -f "/jffs/.ssh/id_dropbear.pub" ]; then
+            cat "/jffs/.ssh/id_dropbear.pub"
+        elif [ -f "$SSH_KEY" ]; then
+            dropbearkey -y -f "$SSH_KEY" | grep "^ssh-rsa"
+        fi
 	fi
 
     if [ ! -f "/jffs/.ssh/id_dropbear" ]; then
@@ -705,35 +712,33 @@ ssh_keys() {
     echo -e "\n$BL[i] Copying /jffs/.ssh/id_dropbear to /root/.ssh/id_dropbear$NC\n"
 	SSH_KEY="/root/.ssh/id_dropbear"
 
-    local pub_key=$(dropbearkey -y -f "/root/.ssh/id_dropbear" | grep "^ssh-rsa")
-    local current_keys=$(nvram get sshd_authkeys)
-	local combined_keys=$(printf "%s\n%s" "$current_keys" "$pub_key" | sed '/^$/d' | sort -u)
-
-	echo -e "$YL[i] Injecting Key into NVRAM...$NC\n"
-	nvram set sshd_authkeys="$combined_keys"
-    nvram commit
-	nvram get sshd_authkeys > /root/.ssh/authorized_keys
-    chmod 600 /root/.ssh/authorized_keys
-
     if [ ! -f "$SS_FILE" ]; then echo "#!/bin/sh" > "$SS_FILE" && chmod 755 "$SS_FILE"; fi
     if ! grep -q "id_dropbear" "$SS_FILE"; then
-        echo -e "\n$YL[i] Adding RSA Keys to services-start for persistence on reboots...$NC"
-		echo -e "\n$YL[i] Adding known_hosts to services-start...$NC\n"
-        echo "cp /jffs/.ssh/id_dropbear /tmp/home/root/.ssh/id_dropbear # sshpairs" >> "$SS_FILE"
-        echo "cp /jffs/.ssh/known_hosts /tmp/home/root/.ssh/known_hosts # sshpairs persistence" >> "$SS_FILE"
+        echo -e "\n$GR[+] Adding RSA Key to services-start for persistence on reboots...$NC\n"
+        echo "cp /jffs/.ssh/id_dropbear /tmp/home/root/.ssh/id_dropbear ## sshpairs persistence" >> "$SS_FILE"
+    fi
+    if ! grep -q "known_hosts" "$SS_FILE"; then
+        echo -e "\n$GR[+] Adding known_hosts to services-start for persistence on reboots...$NC\n"
+        echo "cp /jffs/.ssh/known_hosts /tmp/home/root/.ssh/known_hosts ## known_hosts persistence" >> "$SS_FILE"
     fi
 
-	echo -e "$BL═══════════════════════════════════════════════════════════"
-	echo -e "$NC                   ACTION REQUIRED NOW                     "
-    echo -e "$BL═══════════════════════════════════════════════════════════"
-    echo -e "                                                              "
-	echo -e "[*] STEP 1: Go to Asus WebGUI > AiMesh > Management           "
-	echo -e "[*] STEP 2: Click 'Reboot Node' for each node\n               "
-	echo -e "$YL[!] Do not press [Enter] until Nodes are confirmed to be back online.\n"
-	echo -e "$BL[*] TIP: If a node is missing after authentication,                    "
-	echo -e "$BL[*]      use option #7 to reauthenticate.                           $NC"
-	printf "\n[*] Press $BL[ENTER]$NC to begin authentication check..."; read -r discard
-	node_auth
+	echo -e "$B_COLOR═══════════════════════════════════════════════════════════════$NC"
+    echo -e "                     ACTION REQUIRED NOW"
+    echo -e "$B_COLOR═══════════════════════════════════════════════════════════════$NC"
+    echo -e ""
+    echo -e "[*] STEP 1: To complete Key Generation, paste the displayed public key"
+    echo -e "[*]         into WebUI > Administration > System > Authorized Keys"
+    echo -e "[*] STEP 2: Click 'Apply' in the WebUI"
+    echo -e "$YL"
+    echo -e "[*] After clicking 'Apply' in WebUI, SSH session will end,"
+    echo -e "    and you will still need to finish Step 3.$NC"
+    echo -e ""
+    echo -e "[*] STEP 3: Go to Asus WebGUI > AiMesh > System Settings > Press System Reboot"
+    echo -e "$YL"
+    echo -e "[*] After system reboot, reconnect via SSH/PuTTY, run:"
+    echo -e "    /jffs/addons/AutoSSHKey/autosshkey.sh"
+    echo -e "    then select node auth option #7 to authenticate the nodes.$NC\n\n"
+    return 0
 }
 
 del_ssh_keys() {
@@ -753,7 +758,7 @@ del_ssh_keys() {
                     if [ "$uninstall_script" = "1" ]; then
                         KEY_NO=true
                     fi
-                    return ;;
+                    return 0 ;;
                 *)
                     freeze ;;
             esac
@@ -761,40 +766,35 @@ del_ssh_keys() {
 	else
 		echo -e "\n$YL[!] No active RSA keys found to delete.$NC"
 		if [ "$uninstall_script" = "1" ]; then
-            return
+            return 0
         fi
         pause
-        return
+        return 0
+	fi
+
+    echo -e "\n$GR[+] Public key to remove from WebUI:$NC\n"
+	if [ -f "/jffs/.ssh/id_dropbear" ]; then
+		dropbearkey -y -f "/jffs/.ssh/id_dropbear" | grep "^ssh-rsa"
+	elif [ -f "/jffs/.ssh/id_dropbear.pub" ]; then
+		cat "/jffs/.ssh/id_dropbear.pub"
+	elif [ -f "$SSH_KEY" ]; then
+		dropbearkey -y -f "$SSH_KEY" | grep "^ssh-rsa"
 	fi
 
     echo -e "\n$YL[i] Purging RSA key footprint from environment...$NC"
-    if [ -f "/jffs/.ssh/id_dropbear.pub" ]; then
-		PUB_STRING=$(awk '{print $2}' /jffs/.ssh/id_dropbear.pub)
-	else
-		PUB_STRING=""
-	fi
-	if [ -n "$PUB_STRING" ] && [ -f "/root/.ssh/authorized_keys" ]; then
-		sed -i "\|$PUB_STRING|d" /root/.ssh/authorized_keys
-	fi
-
-	NVRAM_KEYS=$(nvram get sshd_authkeys)
-	if [ -n "$PUB_STRING" ] && echo "$NVRAM_KEYS" | grep -q "$PUB_STRING"; then
-		CLEANED_KEYS=$(echo "$NVRAM_KEYS" | grep -v "$PUB_STRING")
-		nvram set sshd_authkeys="$CLEANED_KEYS"
-		nvram commit
-	fi
-
 	rm -f /jffs/.ssh/id_dropbear /jffs/.ssh/id_dropbear.pub /root/.ssh/id_dropbear >/dev/null 2>&1
-	rm -f /jffs/.ssh/known_hosts /root/.ssh/known_hosts >/dev/null 2>&1
-    sed -i '/# sshpairs/d' "$SS_FILE" 2>/dev/null
-    nvram get sshd_authkeys > /root/.ssh/authorized_keys
-	chmod 600 /root/.ssh/authorized_keys
-	echo -e "\n$GR[✓] RSA Keys removed successfully.$NC"
+	if [ -f "$SS_FILE" ]; then sed -i '/# sshpairs/d' "$SS_FILE"; fi
+	echo -e "\n$GR[✓] RSA Keys removed successfully.$NC\n"
 	ssh_init
+
+    echo -e "[*] To complete removal, delete the public key displayed above"
+    echo -e "[*] from WebUI > Administration > System > Authorized Keys"
+    echo -e "[*] Click 'Apply' in the WebUI, then the SSH session will end.$NC\n\n"
+
     if [ "$uninstall_script" = "1" ]; then
-        return
+        return 0
     else
-        pause || return
+       exit 0
     fi
 }
 
@@ -804,8 +804,12 @@ do_uninstall() {
         printf "Are you sure? (y/n): "; read -r confirm
         case "$confirm" in y|Y) break ;; n|N) return ;; *) freeze ;; esac
     done
+
 	if [ -f "$CONFIG" ]; then . "$CONFIG"; fi
-	ssh_init
+    rm -rf "$INSTALL_DIR" 2>/dev/null
+    sed -i "\|$REPORT_SCRIPT|d" "$PROFILE_ADD" 2>/dev/null
+    sed -i "\|## sshpairs|d" "$SS_FILE" 2>/dev/null
+    sed -i "\|## known_hosts|d" "$SS_FILE" 2>/dev/null
 
     uninstall_script="1"
     del_ssh_keys || return 1
@@ -813,12 +817,10 @@ do_uninstall() {
         echo -e "\n$YL[!] RSS Keys and Fingerprints preserved in /jffs/.ssh$NC"
     fi
 
-    rm -rf "$INSTALL_DIR" 2>/dev/null
-    sed -i "\|$REPORT_SCRIPT|d" "$PROFILE_ADD" 2>/dev/null
+    echo -e "\n$GR[+] Success: Auto SSH-Key uninstalled.$NC\n\n"
     curl -fsL "$COUNT3" >/dev/null 2>&1 &
 	sys_log "(v$SCRIPT_VERSION) successfully uninstalled."
-	echo -e "\n$GR[+] Success: Auto SSH-Key uninstalled.$NC"
-	pause
+	exit 0
 }
 
 sys_log() { logger -p user.info -t "Auto_SSH_Key" "$1"; }
