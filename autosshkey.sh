@@ -342,11 +342,6 @@ MCowBQYDK2VwAyEAEdtCIawanvftpEaWarAijfbjyZB8U4siBZY7C48X23Y=
 EOF
 }
 
-# -----BEGIN PUBLIC KEY-----
-# MDAwCwYJYIZIAWUDBAMUAyEA0zoQRY742AmpPNNQyV/mwGjb21pNpdL5MIOhg7p4
-# FpU=
-# -----END PUBLIC KEY-----
-
 get_pq_pubkey() {
     cat << 'EOF'
 -----BEGIN PUBLIC KEY-----
@@ -361,10 +356,10 @@ verify_file_sigs() {
     local FILE="$2"
     local SIG1="$3"
     local SIG2="$4"
-    local TMP_PUB1="/tmp/wr_pub1.$$"
-    local TMP_PUB2="/tmp/wr_pub2.$$"
-    local TMP_HASH="/tmp/wr_hash.$$"
-    local TMP_SIG2_BIN="/tmp/wr_sig2.$$"
+    local TMP_PUB1="/tmp/as_pub1.$$"
+    local TMP_PUB2="/tmp/as_pub2.$$"
+    local TMP_HASH="/tmp/as_hash.$$"
+    local TMP_SIG2_BIN="/tmp/as_sig2.$$"
 
     PQ_OK=0
     [ -f "$FILE" ] && [ -s "$SIG1" ] || return 1
@@ -409,8 +404,6 @@ do_update() {
     local TEMP_SCRIPT="/tmp/autosshkey.sh"
     local TEMP_SIG="/tmp/autosshkey.sh.sig"
     local TEMP_SIG2="/tmp/autosshkey.sh.sig2"
-
-    rm -f "${REPORT_SCRIPT}.pub"
 
     if curl -sfL --retry 3 "$GITHUB" -o "$TEMP_SCRIPT" 2>/dev/null && [ -s "$TEMP_SCRIPT" ] && \
        curl -sfL --retry 3 "${GITHUB}.sig" -o "$TEMP_SIG" 2>/dev/null && [ -s "$TEMP_SIG" ]; then
@@ -470,7 +463,6 @@ do_verify_signature() {
     OPENSSL=$(get_openssl)
 
     if [ -z "$OPENSSL" ]; then
-        HEADER_TEXT="⚠ Verification Unavailable<br><span style=\"color:#ffaa00;font-weight:normal;\">Requires Entware openssl-util</span>"
         SHELL_TEXT="$YL⚠ Verification Unavailable (opkg install openssl-util)$NC"
         return 1
     fi
@@ -483,14 +475,11 @@ do_verify_signature() {
 
     if [ "$RC" -eq 0 ]; then
         if [ "${PQ_OK:-0}" -eq 1 ]; then
-            HEADER_TEXT="✓ Ed25519 Signature Verified<br><span style=\"color:#0096ff;font-weight:normal;\">✓ Post-Quantum Signature Verified</span>"
             SHELL_TEXT="$GR✓ Ed25519/Post-Quantum Verified$NC"
         else
-            HEADER_TEXT="✓ Ed25519 Signature Verified<br><span style=\"color:#0096ff;font-weight:normal;\">Integrity OK</span>"
             SHELL_TEXT="$GR✓ Ed25519 Verified$NC"
         fi
     else
-        HEADER_TEXT="✕ Signature Checks Failed<br><span style=\"color:#ff5555;font-weight:normal;\">Untrusted or Missing Signatures</span>"
         SHELL_TEXT="$RD✕ Signatures Failed$NC"
     fi
     return "$RC"
@@ -915,3 +904,8 @@ case "$1" in
         install_menu
         ;;
 esac
+
+# -----BEGIN PUBLIC KEY-----
+# MDAwCwYJYIZIAWUDBAMUAyEA0zoQRY742AmpPNNQyV/mwGjb21pNpdL5MIOhg7p4
+# FpU=
+# -----END PUBLIC KEY-----
