@@ -467,8 +467,6 @@ do_verify_signature() {
         return 1
     fi
 
-    rm -f "${REPORT_SCRIPT}.pub"
-
     if verify_file_sigs "$OPENSSL" "$TARGET_SCRIPT" "$TARGET_SIG" "$TARGET_SIG2"; then
         RC=0
     fi
