@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.2.0"
+SCRIPT_VERSION="1.2.1"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -356,8 +356,6 @@ FpU=
 EOF
 }
 
-PQ_OK=0
-
 verify_file_sigs() {
     local OPENSSL="$1"
     local FILE="$2"
@@ -419,8 +417,8 @@ do_update() {
         curl -sfL --retry 3 "${GITHUB}.sig2" -o "$TEMP_SIG2" 2>/dev/null
 
         if verify_file_sigs "$OPENSSL" "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"; then
-            echo -e "\n$YL  [✓] Ed25519 Signature verified successfully.$NC"
-            [ "$PQ_OK" -eq 1 ] && echo -e "$YL  [✓] PQ-Signature verified successfully.$NC"
+            echo -e "\n$YL  [✓] Ed25519 Signature verified.$NC"
+            [ "$PQ_OK" -eq 1 ] && echo -e "$YL  [✓] Post-Quantum Signature verified.$NC"
 
             cp "$TEMP_SIG" "${REPORT_SCRIPT}.sig.tmp" && mv -f "${REPORT_SCRIPT}.sig.tmp" "${REPORT_SCRIPT}.sig"
             if [ -s "$TEMP_SIG2" ]; then
