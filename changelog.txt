@@ -2,6 +2,7 @@
 # Auto SSH-Key - Changelog #
 #==========================#
 
+v1.2.2-fix hash-check for older routers.
 v1.2.1-add post-quantum signature verification.
 v1.2.0-revise SSH Key Authentication.
 v1.1.1-edit out uneeded code.
