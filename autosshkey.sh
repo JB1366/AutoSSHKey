@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.2.2"
+SCRIPT_VERSION="1.2.4"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -295,10 +295,12 @@ do_install() {
 
 	if [ "$is_update" = "1" ]; then
 		echo -e "\n$BL[✓] Auto SSH-Key successfully installed.$NC"
-		printf "\nPress $BL[Enter]$NC to apply changes & restart script..."; read -r discard
 		curl -fsL "$COUNT1" >/dev/null 2>&1 &
+        printf "\nPress $BL[Enter]$NC to apply changes & restart script..."
+        read -r discard
         sys_log "(v$REMOTE_VERSION) successfully installed."
-		exec "$REPORT_SCRIPT" install "$@"
+		export WR_JUST_UPDATED=1
+        exec "$REPORT_SCRIPT" install "$@"
 		echo -e "$RD[!]Error: Failed to restart script!$NC" >&2; exit 1
 	fi
 
@@ -394,6 +396,20 @@ verify_file_sigs() {
     return 0
 }
 
+wr_curl() {
+    local url="$1" out="$2" max_t="${3:-25}" rc=0
+    curl -sfL --connect-timeout 10 --max-time "$max_t" --retry 3 --retry-delay 1 "$url" -o "$out" 2>/dev/null
+    rc=$?
+    if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then
+        curl -4 -sfL --connect-timeout 10 --max-time "$max_t" --retry 2 --retry-delay 1 "$url" -o "$out" 2>/dev/null
+        rc=$?
+    fi
+    if [ "$rc" -eq 0 ] && [ ! -s "$out" ]; then
+        return 1
+    fi
+    return "$rc"
+}
+
 do_update() {
     local OPENSSL
     OPENSSL=$(get_openssl)
@@ -409,9 +425,8 @@ do_update() {
     local TEMP_SIG="/tmp/autosshkey.sh.sig"
     local TEMP_SIG2="/tmp/autosshkey.sh.sig2"
 
-    if curl -sfL --retry 3 "$GITHUB" -o "$TEMP_SCRIPT" 2>/dev/null && [ -s "$TEMP_SCRIPT" ] && \
-       curl -sfL --retry 3 "${GITHUB}.sig" -o "$TEMP_SIG" 2>/dev/null && [ -s "$TEMP_SIG" ]; then
-        curl -sfL --retry 3 "${GITHUB}.sig2" -o "$TEMP_SIG2" 2>/dev/null
+    if wr_curl "$GITHUB" "$TEMP_SCRIPT" 30 && wr_curl "${GITHUB}.sig" "$TEMP_SIG" 30; then
+        wr_curl "${GITHUB}.sig2" "$TEMP_SIG2" 30
 
         if verify_file_sigs "$OPENSSL" "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"; then
             echo -e "\n$YL  [✓] Ed25519 Signature verified.$NC"
@@ -421,6 +436,7 @@ do_update() {
             if [ -s "$TEMP_SIG2" ]; then
                 cp "$TEMP_SIG2" "${REPORT_SCRIPT}.sig2.tmp" && mv -f "${REPORT_SCRIPT}.sig2.tmp" "${REPORT_SCRIPT}.sig2"
             fi
+            REMOTE_VERSION=$(awk -F'"' '/^SCRIPT_VERSION="/ { gsub(/[^0-9.]/, "", $2); print $2; exit }' "$TEMP_SCRIPT")
             cp "$TEMP_SCRIPT" "${REPORT_SCRIPT}.tmp" && mv -f "${REPORT_SCRIPT}.tmp" "$REPORT_SCRIPT"
             rm -f "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"
 
@@ -506,13 +522,20 @@ ScriptUpdateFromAMTM() {
 }
 
 check_github() {
-    local remote_tmp rc=1
+    local remote_tmp rc=1 curl_rc=0
     case "$BRANCH" in 1) BRANCH_NAME="Development"; DEV="D" ;; *) BRANCH_NAME="main"; DEV="" ;; esac
     GITHUB="https://raw.githubusercontent.com/JB1366/AutoSSHKey/$BRANCH_NAME/autosshkey.sh"
     remote_tmp="/tmp/as_remote.$$.tmp"
     REMOTE_VERSION=""; LOCAL_HASH=""; REMOTE_HASH=""
 
-    if curl -sfL --connect-timeout 5 --max-time 15 --retry 3 "$GITHUB" -o "$remote_tmp" 2>/dev/null && [ -s "$remote_tmp" ]; then
+    if [ "${WR_JUST_UPDATED:-0}" = "1" ]; then
+        unset WR_JUST_UPDATED
+        REMOTE_VERSION="$SCRIPT_VERSION"
+        LOCAL_HASH="same"; REMOTE_HASH="same"
+        return 0
+    fi
+
+    if wr_curl "$GITHUB" "$remote_tmp" 25; then
         REMOTE_VERSION=$(awk -F'"' '/^SCRIPT_VERSION="/ { gsub(/[^0-9.]/, "", $2); print $2; exit }' "$remote_tmp")
         if [ -n "$REMOTE_VERSION" ]; then
             rc=0
@@ -532,6 +555,9 @@ check_github() {
                 fi
             fi
         fi
+    else
+        curl_rc=$?
+        sys_log "GitHub check failed (curl exit $curl_rc): $GITHUB"
     fi
 
     rm -f "$remote_tmp"
@@ -906,8 +932,3 @@ case "$1" in
         install_menu
         ;;
 esac
-
-# -----BEGIN PUBLIC KEY-----
-# MDAwCwYJYIZIAWUDBAMUAyEA0zoQRY742AmpPNNQyV/mwGjb21pNpdL5MIOhg7p4
-# FpU=
-# -----END PUBLIC KEY-----
