@@ -492,7 +492,7 @@ do_verify_signature() {
 
     if [ "$RC" -eq 0 ]; then
         if [ "${PQ_OK:-0}" -eq 1 ]; then
-            SHELL_TEXT="$GR✓ Ed25519/Post-Quantum Verified$NC"
+            SHELL_TEXT="$GR✓Ed25519 $BL✓Post-Quantum$GR Verified$NC"
         else
             SHELL_TEXT="$GR✓ Ed25519 Verified$NC"
         fi
