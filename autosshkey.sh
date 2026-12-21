@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.2.3"
+SCRIPT_VERSION="1.2.4"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -50,7 +50,7 @@ show_header() {
     echo -e "    $JB_1366                                                "
     echo -e "          $JB1366                                           "
     echo -e "                                                            "
-    echo -e "$MODELID"                                                   #
+    printh  "       $PRODID"                                "$FWID       "
     #════════════════════════════════════════════════════════════════════#
 }
 
@@ -62,7 +62,7 @@ install_menu() {
 		printb "╠═════════════════════════════════════════════════════════╣"
 		printm "  SSH-Key: $KEY                               Port: $PORT"
 		printb "╠═════════════════════════════════════════════════════════╣"
-		printm "$SHELL_TEXT  " "right"
+		printm "$SHELL_TEXT  "                                       "right"
         printm "  $N1  Install/Update"
         printm "  $N2  Uninstall"
         printm "  $N3  Generate RSA Keys & Provision AiMesh Nodes"
@@ -137,23 +137,32 @@ check_version() {
     case "$mode" in
         do_install)
             case "$STATE" in
-                OFFLINE)       echo -e "\n$RD[!] Github Offline.$NC\n"
-                               UP="try again later?" ;;
-                OUTDATED)      echo -e "\n$GR[i] A new version (${NC}v$REMOTE_VERSION$GR) is available!$NC\n"
-                               UP="update version?" ;;
-                HASH_DIFF)     echo -e "\n$GR[i] There is a Hash Update for (${NC}v$SCRIPT_VERSION$DEV$GR).$NC\n"
-                               UP="update Hash?" ;;
-                UP_TO_DATE|*)  echo -e "\n$GR[i] You are already on the latest version (${NC}v$SCRIPT_VERSION$DEV$GR).$NC\n"
-                               UP="reinstall/overwrite anyway?";;
+                OFFLINE)
+                    echo -e "\n$RD[!] Github Offline.$NC\n"
+                    UP="try again later?" ;;
+                OUTDATED)
+                    echo -e "\n$GR[i] A new version (${WH}v$REMOTE_VERSION$GR) is available!$NC\n"
+                    UP="update version?" ;;
+                HASH_DIFF)
+                    echo -e "\n$GR[i] There is a Hash Update for (${WH}v$SCRIPT_VERSION$DEV$GR).$NC\n"
+                    UP="update Hash?" ;;
+                UP_TO_DATE|*)
+                    echo -e "\n$GR[i] You are already on the latest version (${WH}v$SCRIPT_VERSION$DEV$GR).$NC\n"
+                    UP="reinstall/overwrite anyway?" ;;
             esac
             ;;
         *)
              case "$STATE" in
-                OFFLINE)       printm " $STATUS $RD[Offline]                [GitHub Unreachable]" ;;
-                NOT_INSTALLED) printm " $STATUS $GR[Not Installed]$NC      Latest Available:$GR v$REMOTE_VERSION$NC" ;;
-                OUTDATED)      printm " $STATUS $GR[New ${WH}v$REMOTE_VERSION$GR Available]       $CURRENT" ;;
-                HASH_DIFF)     printm " $STATUS $GR[Hash Update Available]      $CURRENT" ;;
-                UP_TO_DATE|*)  printm " $STATUS $GR[Up to date]                 $CURRENT" ;;
+                OFFLINE)
+                    printr " $STATUS $RD[Offline]"                              "[GitHub Unreachable]  " ;;
+                NOT_INSTALLED)
+                    printr " $STATUS $GR[Not Installed]$NC" "Latest Available:$GR v$REMOTE_VERSION$NC  " ;;
+                OUTDATED)
+                    printr " $STATUS $GR[New Version ${WH}v$REMOTE_VERSION$GR Available]"   "$CURRENT  " ;;
+                HASH_DIFF)
+                    printr " $STATUS $GR[Hash Update Available]"                            "$CURRENT  " ;;
+                UP_TO_DATE|*)
+                    printr " $STATUS $GR[Up to date]"                                       "$CURRENT  " ;;
             esac
             ;;
     esac
@@ -215,7 +224,46 @@ printb() {
     menu_buffer="${menu_buffer}$BL$1$NC\n"
 }
 
+printr() {
+    local box_color="$B_COLOR"
+    local left_text="$1"
+    local right_text="$2"
+    local esc=$(printf '\033')
+    local plain_l=$(printf "%b" "$left_text" | sed "s/${esc}\[[0-9;]*m//g")
+    local plain_r=$(printf "%b" "$right_text" | sed "s/${esc}\[[0-9;]*m//g")
+    local used=$((${#plain_l} + ${#plain_r}))
+    local gap=$((MB - used))
+    [ "$gap" -lt 0 ] && gap=0
+    local spaces=""
+    local i=0
+    while [ "$i" -lt "$gap" ]; do
+        spaces="${spaces} "
+        i=$((i + 1))
+    done
+    menu_buffer="${menu_buffer}${box_color}║$NC${left_text}${spaces}${right_text}${box_color}║$NC\n"
+}
+
+printh() {
+    local MB=$((MB + 2))
+    local left_text="$1"
+    local right_text="$2"
+    local esc=$(printf '\033')
+    local plain_l=$(printf "%b" "$left_text" | sed "s/${esc}\[[0-9;]*m//g")
+    local plain_r=$(printf "%b" "$right_text" | sed "s/${esc}\[[0-9;]*m//g")
+    local used=$((${#plain_l} + ${#plain_r}))
+    local gap=$((MB - used))
+    [ "$gap" -lt 0 ] && gap=0
+    local spaces=""
+    local i=0
+    while [ "$i" -lt "$gap" ]; do
+        spaces="${spaces} "
+        i=$((i + 1))
+    done
+    menu_buffer="${menu_buffer}${left_text}${spaces}${right_text}\n"
+}
+
 get_main_fw() {
+    prodid=$(nvram get productid)
     firmver="$(nvram get firmver | tr -d '.')"
     buildno="$(nvram get buildno)"
     extendno="$(nvram get extendno)"
@@ -223,29 +271,15 @@ get_main_fw() {
     fwVersion="${firmver}.${buildno}_${extendno}"
 }
 
-get_main_modelid() {
-    prodid=$(nvram get productid)
-    PID="Router: $prodid   FW: $fwVersion"
-    len=${#PID} target_width=58
-    pad1=$(((target_width - len) / 2))
-    MODEL_PAD=""
-    i=0
-    while [ $i -lt $pad1 ]; do
-        MODEL_PAD="$MODEL_PAD "
-        i=$((i + 1))
-    done
-
-    CACHED_PRODID="$prodid"
-    CACHED_FW="$fwVersion"
-}
-
 menu_vars() {
     if [ -f "$CONFIG" ]; then . "$CONFIG"; fi
 	trap 'printf "\033[0m"' 0; trap 'exit 130' INT TERM HUP
+
     UL='\033[4m'; WH='\e[1;37m'; YL='\033[0;33m'; NC='\033[0m'
     BL='\033[38;5;39m'; GR='\033[0;32m'; RD='\033[0;31m'
 
-    MODELID="${MODEL_PAD}${BL}Router: ${NC}${CACHED_PRODID}${BL}   FW:${NC} ${CACHED_FW}"
+    PRODID="${B_COLOR}Router: ${NC}${prodid}"
+    FWID="${B_COLOR}FW:${NC} ${fwVersion}"
     JB_1366="$NC Copyright (c) 2026 JB_1366 - All Rights Reserved"
     JB1366="$GR${UL}https://github.com/JB1366/AutoSSHKey$NC"
 
@@ -264,10 +298,192 @@ menu_vars() {
     case "$SSH_KEY" in "") KEY="${RD}NO$NC" ;; *) KEY="${GR}YES$NC" ;; esac
 
     BN="$GR$BRANCH_NAME$NC"
+}
 
-    COUNT1="https://script.google.com/macros/s/AKfycbzg5z1ihLgkxqsvDWoPwYhltX_1YSl8uWsnlcbG-444jJDIesssrC61PMWn6siCunMt/exec?event=aukey-update&version=${SCRIPT_VERSION}"
-    COUNT2="https://script.google.com/macros/s/AKfycbzg5z1ihLgkxqsvDWoPwYhltX_1YSl8uWsnlcbG-444jJDIesssrC61PMWn6siCunMt/exec?event=aukey-install&version=${SCRIPT_VERSION}"
-    COUNT3="https://script.google.com/macros/s/AKfycbzg5z1ihLgkxqsvDWoPwYhltX_1YSl8uWsnlcbG-444jJDIesssrC61PMWn6siCunMt/exec?event=aukey-uninst&version=${SCRIPT_VERSION}"
+ssh_init() {
+	NODE_USER=$(nvram get http_username)
+	SSH_PORT=$(nvram get sshd_port)
+	if [ -f "/root/.ssh/id_dropbear" ]; then
+        SSH_KEY="/root/.ssh/id_dropbear"
+	else
+        SSH_KEY=""
+    fi
+}
+
+get_ed25519_pubkey() {
+    cat << 'EOF'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAEdtCIawanvftpEaWarAijfbjyZB8U4siBZY7C48X23Y=
+-----END PUBLIC KEY-----
+EOF
+}
+
+get_pq_pubkey() {
+    cat << 'EOF'
+-----BEGIN PUBLIC KEY-----
+MDAwCwYJYIZIAWUDBAMUAyEA0zoQRY742AmpPNNQyV/mwGjb21pNpdL5MIOhg7p4
+FpU=
+-----END PUBLIC KEY-----
+EOF
+}
+
+get_openssl() {
+    local bin tmp
+    tmp="/tmp/wr_pq.$$.pem"
+    rm -f "$tmp"
+    get_pq_pubkey > "$tmp"
+
+    for bin in /usr/sbin/openssl /usr/bin/openssl /opt/bin/openssl; do
+        [ -x "$bin" ] || continue
+        if "$bin" pkey -pubin -in "$tmp" -noout >/dev/null 2>&1; then
+            rm -f "$tmp"
+            printf '%s\n' "$bin"
+            return 0
+        fi
+    done
+
+    rm -f "$tmp"
+    return 1
+}
+
+verify_file_sigs() {
+    local OPENSSL="$1"
+    local FILE="$2"
+    local SIG1="$3"
+    local SIG2="$4"
+    local TMP_PUB1="/tmp/wr_pub1.$$"
+    local TMP_PUB2="/tmp/wr_pub2.$$"
+    local TMP_HASH="/tmp/wr_hash.$$"
+    local TMP_SIG1_BIN="/tmp/wr_sig1.$$"
+    local TMP_SIG2_BIN="/tmp/wr_sig2.$$"
+
+    PQ_OK=0
+    [ -f "$FILE" ] && [ -s "$SIG1" ] && [ -s "$SIG2" ] || return 1
+
+    "$OPENSSL" base64 -d -A -in "$SIG1" -out "$TMP_SIG1_BIN" 2>/dev/null
+    get_ed25519_pubkey > "$TMP_PUB1"
+    if [ ! -s "$TMP_SIG1_BIN" ] || ! "$OPENSSL" pkeyutl -verify -pubin -inkey "$TMP_PUB1" -rawin -in "$FILE" -sigfile "$TMP_SIG1_BIN" >/dev/null 2>&1; then
+        rm -f "$TMP_PUB1" "$TMP_SIG1_BIN"
+        return 1
+    fi
+    rm -f "$TMP_PUB1" "$TMP_SIG1_BIN"
+
+    get_pq_pubkey > "$TMP_PUB2"
+    if ! "$OPENSSL" pkey -pubin -in "$TMP_PUB2" -noout >/dev/null 2>&1; then
+        rm -f "$TMP_PUB2"
+        return 1
+    fi
+    if ! do_hash_check "$FILE" | cut -c1-64 > "$TMP_HASH" || [ ! -s "$TMP_HASH" ]; then
+        rm -f "$TMP_PUB2" "$TMP_HASH"
+        return 1
+    fi
+
+    "$OPENSSL" base64 -d -A -in "$SIG2" -out "$TMP_SIG2_BIN" 2>/dev/null
+    if [ -s "$TMP_SIG2_BIN" ] && \
+       "$OPENSSL" pkeyutl -verify -pubin -inkey "$TMP_PUB2" -rawin -in "$TMP_HASH" -sigfile "$TMP_SIG2_BIN" >/dev/null 2>&1; then
+        PQ_OK=1
+        rm -f "$TMP_PUB2" "$TMP_HASH" "$TMP_SIG2_BIN"
+        return 0
+    fi
+    rm -f "$TMP_PUB2" "$TMP_HASH" "$TMP_SIG2_BIN"
+    return 1
+}
+
+do_verify_signature() {
+    local TARGET_SCRIPT="${1:-$REPORT_SCRIPT}"
+    local TARGET_SIG="${2:-${TARGET_SCRIPT}.sig}"
+    local TARGET_SIG2="${3:-${TARGET_SCRIPT}.sig2}"
+    local RC=1
+
+    local OPENSSL
+    OPENSSL=$(get_openssl)
+
+    if [ -z "$OPENSSL" ]; then
+        SHELL_TEXT="$YL⚠ Verification Unavailable (opkg install openssl-util)$NC"
+        return 1
+    fi
+
+    if verify_file_sigs "$OPENSSL" "$TARGET_SCRIPT" "$TARGET_SIG" "$TARGET_SIG2"; then
+        RC=0
+    fi
+
+    if [ "$RC" -eq 0 ]; then
+        if [ "${PQ_OK:-0}" -eq 1 ]; then
+            SHELL_TEXT="$GR✓Ed25519 $BL✓Post-Quantum$GR Verified$NC"
+        else
+            SHELL_TEXT="$GR✓ Ed25519 Verified$NC"
+        fi
+    else
+        SHELL_TEXT="$RD✕ Signatures Failed$NC"
+    fi
+    return "$RC"
+}
+
+wr_curl() {
+    local url="$1" out="$2" max_t="${3:-25}" rc=0
+    curl -sfL --connect-timeout 10 --max-time "$max_t" --retry 3 --retry-delay 1 "$url" -o "$out" 2>/dev/null
+    rc=$?
+    if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then
+        curl -4 -sfL --connect-timeout 10 --max-time "$max_t" --retry 2 --retry-delay 1 "$url" -o "$out" 2>/dev/null
+        rc=$?
+    fi
+    if [ "$rc" -eq 0 ] && [ ! -s "$out" ]; then
+        return 1
+    fi
+    return "$rc"
+}
+
+do_hash_check() {
+    local file="$1" hash=""
+    [ -f "$file" ] || return 1
+    hash=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
+    [ "${#hash}" -eq 64 ] || hash=$(busybox sha256sum "$file" 2>/dev/null | awk '{print $1}')
+    [ "${#hash}" -eq 64 ] || hash=$(openssl dgst -sha256 "$file" 2>/dev/null | awk '{print $NF}')
+    [ "${#hash}" -eq 64 ] || return 1
+    printf '%s\n' "$hash"
+}
+
+check_github() {
+    local remote_tmp rc=1 curl_rc=0
+    case "$BRANCH" in 1) BRANCH_NAME="Development"; DEV="D" ;; *) BRANCH_NAME="main"; DEV="" ;; esac
+    GITHUB="https://raw.githubusercontent.com/JB1366/AutoSSHKey/$BRANCH_NAME/autosshkey.sh"
+    remote_tmp="/tmp/as_remote.$$.tmp"
+    REMOTE_VERSION=""; LOCAL_HASH=""; REMOTE_HASH=""
+
+    if [ "${WR_JUST_UPDATED:-0}" = "1" ]; then
+        unset WR_JUST_UPDATED
+        REMOTE_VERSION="$SCRIPT_VERSION"
+        LOCAL_HASH="same"; REMOTE_HASH="same"
+        return 0
+    fi
+
+    if wr_curl "$GITHUB" "$remote_tmp" 25; then
+        REMOTE_VERSION=$(awk -F'"' '/^SCRIPT_VERSION="/ { gsub(/[^0-9.]/, "", $2); print $2; exit }' "$remote_tmp")
+        if [ -n "$REMOTE_VERSION" ]; then
+            rc=0
+            if [ -f "$REPORT_SCRIPT" ]; then
+                if [ -x /usr/bin/cmp ] || [ -x /opt/bin/cmp ]; then
+                    if cmp -s "$REPORT_SCRIPT" "$remote_tmp" >/dev/null 2>&1; then
+                        LOCAL_HASH="same"; REMOTE_HASH="same"
+                    else
+                        LOCAL_HASH="local"; REMOTE_HASH="remote"
+                    fi
+                else
+                    LOCAL_HASH=$(do_hash_check "$REPORT_SCRIPT" 2>/dev/null)
+                    REMOTE_HASH=$(do_hash_check "$remote_tmp" 2>/dev/null)
+                    if [ -z "$LOCAL_HASH" ] || [ -z "$REMOTE_HASH" ]; then
+                        LOCAL_HASH=""; REMOTE_HASH=""
+                    fi
+                fi
+            fi
+        fi
+    else
+        curl_rc=$?
+        sys_log "GitHub check failed (curl exit $curl_rc): $GITHUB"
+    fi
+
+    rm -f "$remote_tmp"
+    return "$rc"
 }
 
 do_install() {
@@ -294,7 +510,7 @@ do_install() {
 
 	if [ "$is_update" = "1" ]; then
 		echo -e "\n$BL[✓] Auto SSH-Key successfully installed.$NC"
-		curl -fsL "$COUNT1" >/dev/null 2>&1 &
+		send_counter update
         printf "\nPress $BL[Enter]$NC to apply changes & restart script..."
         read -r discard
         sys_log "(v$REMOTE_VERSION) successfully installed."
@@ -319,93 +535,13 @@ do_install() {
     fi
 
     SCRIPT_VERSION="$REMOTE_VERSION"
-    curl -fsL "$COUNT2" >/dev/null 2>&1 &
+    send_counter install
     sys_log "(v$REMOTE_VERSION) successfully installed."
-    echo -e "$GR[✓] SUCCESS: Installation complete!$NC\n\n"
-	exit 0
-}
-
-get_openssl() {
-    local bin
-    for bin in "/opt/bin/openssl" "/usr/sbin/openssl" "/usr/bin/openssl" "openssl"; do
-        if "$bin" pkeyutl -help 2>&1 | grep -q "rawin"; then
-            echo "$bin"
-            return 0
-        fi
-    done
-    return 1
-}
-
-get_ed25519_pubkey() {
-    cat << 'EOF'
------BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAEdtCIawanvftpEaWarAijfbjyZB8U4siBZY7C48X23Y=
------END PUBLIC KEY-----
-EOF
-}
-
-get_pq_pubkey() {
-    cat << 'EOF'
------BEGIN PUBLIC KEY-----
-MDAwCwYJYIZIAWUDBAMUAyEA0zoQRY742AmpPNNQyV/mwGjb21pNpdL5MIOhg7p4
-FpU=
------END PUBLIC KEY-----
-EOF
-}
-
-verify_file_sigs() {
-    local OPENSSL="$1"
-    local FILE="$2"
-    local SIG1="$3"
-    local SIG2="$4"
-    local TMP_PUB1="/tmp/wr_pub1.$$"
-    local TMP_PUB2="/tmp/wr_pub2.$$"
-    local TMP_HASH="/tmp/wr_hash.$$"
-    local TMP_SIG2_BIN="/tmp/wr_sig2.$$"
-
-    PQ_OK=0
-    [ -f "$FILE" ] && [ -s "$SIG1" ] && [ -s "$SIG2" ] || return 1
-
-    get_ed25519_pubkey > "$TMP_PUB1"
-    if ! "$OPENSSL" pkeyutl -verify -pubin -inkey "$TMP_PUB1" -rawin -in "$FILE" -sigfile "$SIG1" >/dev/null 2>&1; then
-        rm -f "$TMP_PUB1"
-        return 1
-    fi
-    rm -f "$TMP_PUB1"
-
-    get_pq_pubkey > "$TMP_PUB2"
-    if ! "$OPENSSL" pkey -pubin -in "$TMP_PUB2" -noout >/dev/null 2>&1; then
-        rm -f "$TMP_PUB2"
-        return 1
-    fi
-    if ! do_hash_check "$FILE" | cut -c1-64 > "$TMP_HASH" || [ ! -s "$TMP_HASH" ]; then
-        rm -f "$TMP_PUB2" "$TMP_HASH"
-        return 1
-    fi
-
-    "$OPENSSL" base64 -d -A -in "$SIG2" -out "$TMP_SIG2_BIN" 2>/dev/null
-    if [ -s "$TMP_SIG2_BIN" ] && \
-       "$OPENSSL" pkeyutl -verify -pubin -inkey "$TMP_PUB2" -rawin -in "$TMP_HASH" -sigfile "$TMP_SIG2_BIN" >/dev/null 2>&1; then
-        PQ_OK=1
-        rm -f "$TMP_PUB2" "$TMP_HASH" "$TMP_SIG2_BIN"
-        return 0
-    fi
-    rm -f "$TMP_PUB2" "$TMP_HASH" "$TMP_SIG2_BIN"
-    return 1
-}
-
-wr_curl() {
-    local url="$1" out="$2" max_t="${3:-25}" rc=0
-    curl -sfL --connect-timeout 10 --max-time "$max_t" --retry 3 --retry-delay 1 "$url" -o "$out" 2>/dev/null
-    rc=$?
-    if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then
-        curl -4 -sfL --connect-timeout 10 --max-time "$max_t" --retry 2 --retry-delay 1 "$url" -o "$out" 2>/dev/null
-        rc=$?
-    fi
-    if [ "$rc" -eq 0 ] && [ ! -s "$out" ]; then
-        return 1
-    fi
-    return "$rc"
+    echo -e "$GR[✓] SUCCESS: Installation complete!$NC"
+	pause
+    export WR_JUST_UPDATED=1
+    exec "$REPORT_SCRIPT" install "$@"
+    echo -e "$RD[!]Error: Failed to restart script!$NC" >&2; exit 1
 }
 
 do_update() {
@@ -471,36 +607,6 @@ do_update() {
     fi
 }
 
-do_verify_signature() {
-    local TARGET_SCRIPT="${1:-$REPORT_SCRIPT}"
-    local TARGET_SIG="${2:-${TARGET_SCRIPT}.sig}"
-    local TARGET_SIG2="${3:-${TARGET_SCRIPT}.sig2}"
-    local RC=1
-
-    local OPENSSL
-    OPENSSL=$(get_openssl)
-
-    if [ -z "$OPENSSL" ]; then
-        SHELL_TEXT="$YL⚠ Verification Unavailable (opkg install openssl-util)$NC"
-        return 1
-    fi
-
-    if verify_file_sigs "$OPENSSL" "$TARGET_SCRIPT" "$TARGET_SIG" "$TARGET_SIG2"; then
-        RC=0
-    fi
-
-    if [ "$RC" -eq 0 ]; then
-        if [ "${PQ_OK:-0}" -eq 1 ]; then
-            SHELL_TEXT="$GR✓Ed25519 $BL✓Post-Quantum$GR Verified$NC"
-        else
-            SHELL_TEXT="$GR✓ Ed25519 Verified$NC"
-        fi
-    else
-        SHELL_TEXT="$RD✕ Signatures Failed$NC"
-    fi
-    return "$RC"
-}
-
 ScriptUpdateFromAMTM() {
     doScriptUpdateFromAMTM=true
     if [ "$doScriptUpdateFromAMTM" != "true" ]; then
@@ -511,7 +617,7 @@ ScriptUpdateFromAMTM() {
     if check_github && do_update; then
         echo -e "  [+] Downloading latest version (v$REMOTE_VERSION)\n\n"
         echo -e "  [✓] Auto SSH-Key successfully updated.\n"
-		curl -fsL "$COUNT1" >/dev/null 2>&1 &
+		send_counter update
         sys_log "AMTM Update: (v$REMOTE_VERSION) successfully installed."
 		return 0
     fi
@@ -519,57 +625,16 @@ ScriptUpdateFromAMTM() {
 
 }
 
-check_github() {
-    local remote_tmp rc=1 curl_rc=0
-    case "$BRANCH" in 1) BRANCH_NAME="Development"; DEV="D" ;; *) BRANCH_NAME="main"; DEV="" ;; esac
-    GITHUB="https://raw.githubusercontent.com/JB1366/AutoSSHKey/$BRANCH_NAME/autosshkey.sh"
-    remote_tmp="/tmp/as_remote.$$.tmp"
-    REMOTE_VERSION=""; LOCAL_HASH=""; REMOTE_HASH=""
-
-    if [ "${WR_JUST_UPDATED:-0}" = "1" ]; then
-        unset WR_JUST_UPDATED
-        REMOTE_VERSION="$SCRIPT_VERSION"
-        LOCAL_HASH="same"; REMOTE_HASH="same"
-        return 0
-    fi
-
-    if wr_curl "$GITHUB" "$remote_tmp" 25; then
-        REMOTE_VERSION=$(awk -F'"' '/^SCRIPT_VERSION="/ { gsub(/[^0-9.]/, "", $2); print $2; exit }' "$remote_tmp")
-        if [ -n "$REMOTE_VERSION" ]; then
-            rc=0
-            if [ -f "$REPORT_SCRIPT" ]; then
-                if cmp -s "$REPORT_SCRIPT" "$REPORT_SCRIPT" >/dev/null 2>&1; then
-                    if cmp -s "$REPORT_SCRIPT" "$remote_tmp" >/dev/null 2>&1; then
-                        LOCAL_HASH="same"; REMOTE_HASH="same"
-                    else
-                        LOCAL_HASH="local"; REMOTE_HASH="remote"
-                    fi
-                else
-                    LOCAL_HASH=$(do_hash_check "$REPORT_SCRIPT" 2>/dev/null)
-                    REMOTE_HASH=$(do_hash_check "$remote_tmp" 2>/dev/null)
-                    if [ -z "$LOCAL_HASH" ] || [ -z "$REMOTE_HASH" ]; then
-                        LOCAL_HASH=""; REMOTE_HASH=""
-                    fi
-                fi
-            fi
-        fi
-    else
-        curl_rc=$?
-        sys_log "GitHub check failed (curl exit $curl_rc): $GITHUB"
-    fi
-
-    rm -f "$remote_tmp"
-    return "$rc"
-}
-
-do_hash_check() {
-    local file="$1" hash=""
-    [ -f "$file" ] || return 1
-    hash=$(sha256sum "$file" 2>/dev/null | awk '{print $1}')
-    [ "${#hash}" -eq 64 ] || hash=$(busybox sha256sum "$file" 2>/dev/null | awk '{print $1}')
-    [ "${#hash}" -eq 64 ] || hash=$(openssl dgst -sha256 "$file" 2>/dev/null | awk '{print $NF}')
-    [ "${#hash}" -eq 64 ] || return 1
-    printf '%s\n' "$hash"
+send_counter() {
+    local event_type="${1:-update}" url="" base_url
+    base_url="https://script.google.com/macros/s/AKfycbzg5z1ihLgkxqsvDWoPwYhltX_1YSl8uWsnlcbG-444jJDIesssrC61PMWn6siCunMt/exec"
+    case "$event_type" in
+        update)  url="${base_url}?event=aukey-update&version=${SCRIPT_VERSION}" ;;
+        install) url="${base_url}?event=aukey-install&version=${SCRIPT_VERSION}" ;;
+        uninst)  url="${base_url}?event=aukey-uninst&version=${SCRIPT_VERSION}" ;;
+        *)       return 1 ;;
+    esac
+    [ -n "$SCRIPT_VERSION" ] && curl -fsSL --max-time 10 "$url" >/dev/null 2>&1 &
 }
 
 set_github_branch() {
@@ -611,16 +676,6 @@ set_github_branch() {
             pause
         fi
     done
-}
-
-ssh_init() {
-	NODE_USER=$(nvram get http_username)
-	SSH_PORT=$(nvram get sshd_port)
-	if [ -f "/root/.ssh/id_dropbear" ]; then
-        SSH_KEY="/root/.ssh/id_dropbear"
-	else
-        SSH_KEY=""
-    fi
 }
 
 node_auth() {
@@ -888,7 +943,7 @@ do_uninstall() {
     fi
 
     echo -e "\n$GR[+] Success: Auto SSH-Key uninstalled.$NC\n\n"
-    curl -fsL "$COUNT3" >/dev/null 2>&1 &
+    send_counter uninst
 	sys_log "(v$SCRIPT_VERSION) successfully uninstalled."
 	exit 0
 }
@@ -922,7 +977,6 @@ case "$1" in
         ;;
 	*)
         get_main_fw
-        get_main_modelid
         menu_vars
         check_github
         ssh_init
