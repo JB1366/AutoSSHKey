@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.2.4"
+SCRIPT_VERSION="1.2.5"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -134,6 +134,7 @@ check_version() {
             STATE="UP_TO_DATE"
         fi
     fi
+    STATE="NOT_INSTALLED"
     case "$mode" in
         do_install)
             case "$STATE" in
@@ -158,7 +159,7 @@ check_version() {
                 NOT_INSTALLED)
                     printr " $STATUS $GR[Not Installed]$NC" "Latest Available:$GR v$REMOTE_VERSION$NC  " ;;
                 OUTDATED)
-                    printr " $STATUS $GR[New Version ${WH}v$REMOTE_VERSION$GR Available]"   "$CURRENT  " ;;
+                    printr " $STATUS $GR[New ${WH}v$REMOTE_VERSION$GR Available]"           "$CURRENT  " ;;
                 HASH_DIFF)
                     printr " $STATUS $GR[Hash Update Available]"                            "$CURRENT  " ;;
                 UP_TO_DATE|*)
@@ -225,7 +226,7 @@ printb() {
 }
 
 printr() {
-    local box_color="$B_COLOR"
+    local box_color="$BL"
     local left_text="$1"
     local right_text="$2"
     local esc=$(printf '\033')
@@ -564,7 +565,7 @@ do_update() {
 
         if verify_file_sigs "$OPENSSL" "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"; then
             echo -e "\n$YL  [✓] Ed25519 Signature verified.$NC"
-            [ "$PQ_OK" -eq 1 ] && echo -e "$YL  [✓] Post-Quantum Signature verified.$NC"
+            [ "${PQ_OK:-0}" -eq 1 ] && echo -e "$YL  [✓] Post-Quantum Signature verified.$NC"
 
             cp "$TEMP_SIG" "${REPORT_SCRIPT}.sig.tmp" && mv -f "${REPORT_SCRIPT}.sig.tmp" "${REPORT_SCRIPT}.sig"
             if [ -s "$TEMP_SIG2" ]; then

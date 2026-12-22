@@ -2,6 +2,7 @@
 # Auto SSH-Key - Changelog #
 #==========================#
 
+v1.2.5-menu fixes, fix :bad number on older routers.
 v1.2.4-adjust ED signing key to base64.
 v1.2.3-adjust curl settings for github.
 v1.2.2-fix hash-check for older routers.
