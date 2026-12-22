@@ -561,7 +561,7 @@ do_update() {
         wr_curl "${GITHUB}.sig2" "$TEMP_SIG2" 30
 
         if verify_file_sigs "$OPENSSL" "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"; then
-            echo -e "\n$YL  [✓] Ed25519 Signature verified.$NC"
+            echo -e "\n\n$YL  [✓] Ed25519 Signature verified.$NC"
             [ "${PQ_OK:-0}" -eq 1 ] && echo -e "$YL  [✓] Post-Quantum Signature verified.$NC"
 
             cp "$TEMP_SIG" "${REPORT_SCRIPT}.sig.tmp" && mv -f "${REPORT_SCRIPT}.sig.tmp" "${REPORT_SCRIPT}.sig"
