@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.2.5"
+SCRIPT_VERSION="1.2.6"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -332,7 +332,6 @@ get_openssl() {
     tmp="/tmp/wr_pq.$$.pem"
     rm -f "$tmp"
     get_pq_pubkey > "$tmp"
-
     for bin in /usr/sbin/openssl /usr/bin/openssl /opt/bin/openssl; do
         [ -x "$bin" ] || continue
         if "$bin" pkey -pubin -in "$tmp" -noout >/dev/null 2>&1; then
@@ -341,52 +340,51 @@ get_openssl() {
             return 0
         fi
     done
-
     rm -f "$tmp"
     return 1
 }
 
+verify_in_dir() {
+    local OPENSSL="$1" FILE="$2" SIG1="$3" SIG2="$4" WORK_DIR="$5" HASH
+
+    get_ed25519_pubkey > "$WORK_DIR/ed.pem" && [ -s "$WORK_DIR/ed.pem" ] || return 1
+    get_pq_pubkey      > "$WORK_DIR/pq.pem" && [ -s "$WORK_DIR/pq.pem" ] || return 1
+
+    # --- Ed25519 ---
+    "$OPENSSL" base64 -d -A -in "$SIG1" -out "$WORK_DIR/SIG1" 2>/dev/null || return 1
+	[ $(wc -c < "$WORK_DIR/SIG1") -eq 64 ] || return 1
+    "$OPENSSL" pkeyutl -verify -pubin -inkey "$WORK_DIR/ed.pem" -rawin \
+        -in "$FILE" -sigfile "$WORK_DIR/SIG1" >/dev/null 2>&1 || return 1
+
+    # --- Post Quantum SLH-DSA ---
+    HASH=$(do_hash_check "$FILE" | cut -c1-64)
+    [ ${#HASH} -eq 64 ] || return 1
+    case "$HASH" in *[!0-9a-f]*) return 1 ;; esac
+    printf '%s\n' "$HASH" > "$WORK_DIR/hash"
+
+    "$OPENSSL" base64 -d -A -in "$SIG2" -out "$WORK_DIR/SIG2" 2>/dev/null || return 1
+    [ $(wc -c < "$WORK_DIR/SIG2") -eq 7856 ] || return 1
+    "$OPENSSL" pkeyutl -verify -pubin -inkey "$WORK_DIR/pq.pem" -rawin \
+        -in "$WORK_DIR/hash" -sigfile "$WORK_DIR/SIG2" >/dev/null 2>&1 || return 1
+
+    PQ_OK=1
+}
+
 verify_file_sigs() {
-    local OPENSSL="$1"
-    local FILE="$2"
-    local SIG1="$3"
-    local SIG2="$4"
-    local TMP_PUB1="/tmp/wr_pub1.$$"
-    local TMP_PUB2="/tmp/wr_pub2.$$"
-    local TMP_HASH="/tmp/wr_hash.$$"
-    local TMP_SIG1_BIN="/tmp/wr_sig1.$$"
-    local TMP_SIG2_BIN="/tmp/wr_sig2.$$"
-
+    local WORK_DIR RC RAND_HEX
     PQ_OK=0
-    [ -f "$FILE" ] && [ -s "$SIG1" ] && [ -s "$SIG2" ] || return 1
+    [ -f "$2" ] && [ -s "$3" ] && [ -s "$4" ] || return 1
 
-    "$OPENSSL" base64 -d -A -in "$SIG1" -out "$TMP_SIG1_BIN" 2>/dev/null
-    get_ed25519_pubkey > "$TMP_PUB1"
-    if [ ! -s "$TMP_SIG1_BIN" ] || ! "$OPENSSL" pkeyutl -verify -pubin -inkey "$TMP_PUB1" -rawin -in "$FILE" -sigfile "$TMP_SIG1_BIN" >/dev/null 2>&1; then
-        rm -f "$TMP_PUB1" "$TMP_SIG1_BIN"
-        return 1
-    fi
-    rm -f "$TMP_PUB1" "$TMP_SIG1_BIN"
+    RAND_HEX=$("$1" rand -hex 8 2>/dev/null)
+    [ -n "$RAND_HEX" ] || RAND_HEX=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
+    [ -n "$RAND_HEX" ] || return 1
+    WORK_DIR="/tmp/wr.$RAND_HEX"
+    (umask 077 && mkdir "$WORK_DIR") 2>/dev/null || return 1
 
-    get_pq_pubkey > "$TMP_PUB2"
-    if ! "$OPENSSL" pkey -pubin -in "$TMP_PUB2" -noout >/dev/null 2>&1; then
-        rm -f "$TMP_PUB2"
-        return 1
-    fi
-    if ! do_hash_check "$FILE" | cut -c1-64 > "$TMP_HASH" || [ ! -s "$TMP_HASH" ]; then
-        rm -f "$TMP_PUB2" "$TMP_HASH"
-        return 1
-    fi
-
-    "$OPENSSL" base64 -d -A -in "$SIG2" -out "$TMP_SIG2_BIN" 2>/dev/null
-    if [ -s "$TMP_SIG2_BIN" ] && \
-       "$OPENSSL" pkeyutl -verify -pubin -inkey "$TMP_PUB2" -rawin -in "$TMP_HASH" -sigfile "$TMP_SIG2_BIN" >/dev/null 2>&1; then
-        PQ_OK=1
-        rm -f "$TMP_PUB2" "$TMP_HASH" "$TMP_SIG2_BIN"
-        return 0
-    fi
-    rm -f "$TMP_PUB2" "$TMP_HASH" "$TMP_SIG2_BIN"
-    return 1
+    verify_in_dir "$1" "$2" "$3" "$4" "$WORK_DIR"
+    RC=$?
+    rm -rf "$WORK_DIR"
+    return $RC
 }
 
 do_verify_signature() {
