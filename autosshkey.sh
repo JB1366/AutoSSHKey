@@ -21,7 +21,7 @@
 #                                                             #
 #═════════════════════════════════════════════════════════════#
 
-SCRIPT_VERSION="1.2.6"
+SCRIPT_VERSION="1.2.7"
 INSTALL_DIR="/jffs/addons/AutoSSHKey"
 REPORT_SCRIPT="$INSTALL_DIR/autosshkey.sh"
 CONFIG="$INSTALL_DIR/webui.conf"
@@ -371,6 +371,7 @@ verify_in_dir() {
 }
 
 verify_file_sigs() {
+    releasesigverify "$2" sh "" autosshkey.sh; set -- $?; PQ_OK="${relsigpq:-0}"; return "$1"  # SIGMON: the signature inside the file decides now, not the separate signature files
     local WORK_DIR RC RAND_HEX
     PQ_OK=0
     [ -f "$2" ] && [ -s "$3" ] && [ -s "$4" ] || return 1
@@ -386,6 +387,196 @@ verify_file_sigs() {
     rm -rf "$WORK_DIR"
     return $RC
 }
+
+# ===== Release signature: public key (added by SIGMON v1.5.1) =====
+# releasepubkeys prints this script's release public key(s); SIGMON keeps the lines between the two AUTOSSHKEYKEYS lines current
+
+releasepubkeys()
+{
+  cat <<'AUTOSSHKEYKEYS'
+-----BEGIN PUBLIC KEY-----
+MIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQAoOoE7q2rxj0vxlw7pPOcZyDaPDUd
+hVwKyPvfLhI/QZowc0ALmSISRSY1xrqWuQ5RRX57g6qVpxXNcdORCLE+f0QAtzyP
+hsjoX3sazro6oyWyb+vlyMlKZO3SGEUbc5P4cV4yewTdQFWdSH3/nb2vLIGzVWWW
+/gAN0MhX0kG7h5w8Ezk=
+-----END PUBLIC KEY-----
+-----BEGIN PUBLIC KEY-----
+MIIKMjALBglghkgBZQMEAxMDggohALF5FLlPssA4sPvKwoSEUwjjtI4e/5bawK54
+gqqcoY2yoSD39gUrgwg+MVZ9VP9RGszmtKE0dWhBD3dXM9ZY81C7+MTIBV2zppGo
+bUkjeW3kURUy9wqRou/EeiJ2dDuQ9j/UaMVM2kSdZA1s3ldWoyYswYHIBbin1RO4
+ARxpD21sU/V510pTL7KaOLOAB8v+gT+79x3zKAR2rl0p93IUnsB9OtlzDuJ1Qm/e
+YJEiqSPeNWiAA5Qesrcuog3rx8yPRtRXD2iV5fxNiVgQ7V5WW1k+Qp0vqDWxBDDd
+mwJr0qOqiLWOIeJEhY9kczvD6CVUx8/kU1BKRdyx3VkzEOlWRBCsBAa540nRQ5F7
+qJb5brxJCN+RB85SSL1YIJKp7QPyJSudSLbIdWsmI5JdaYZMFz9l1nGPGduFYx5b
+VH+7pS3aGN0OfKeSQa5IjtYAij8zPGL7tHF/KJgGkWwFRLj8zRz4xlI482FpSPVe
+AbwamLcOfdkk3PtCkVdlZbnd3UTMv5/DXOXmQ4QflaB21ExyPowlmnnuU3X2twAe
+CWIf/vjPis0I/fTadg9fmhK2rUUvESwZmZhmD2RKVTIztnDuWJJuUMCNZqCj6H/V
+1HSmKdIxRKfO8NLsa6EdInIHvfmK5IwiwMqvq2eB+xVyCR/BO02L88EzHn/rh+8Z
+oR+AiTg4uh1oMQYAZmIhcU5lbbt2ftekRchD/Fu/gLWbMRYLG0439WPuj7K+HHbd
+QjAbNb1E3JRotfnx+RuGjWbFMUpqgemqj9MQtcfp6rDV8qpsxUbu+89zS2Oh0Gse
+hnNKTqfHWbHMP6QX6GVtq+OiobWsLnqghZdbSBQNhwYBTAWLVePqHtwEgjdkTte4
+gfaZ+KV8T2aK4p0LeTD2oTopTR6JeGdQxK4O1WH4SBB+3cb0v/ZoNsWUitu70wc3
+wAV/YwHQkkBJlont711mAXl0kHQmD6n62dBSsWrfmHkQl6qZLA3xKAwnKErqZoU2
+5Z6R4pVZTc4dKQIkJRRSR5qWYEYEDRT9puaIjkzqCVFmXq3Qg26VkUdGB4B9wXGF
+JhzKIWbPrPJ8rsBEn8vgmnVDmzHJCnKMHNrEu6MounLDS8+y0Eb2hxuNTXq+DNFy
+n8PWyF0E0+lm9YvRU9GKREIf9xOlcQiAGVKydiU/koMN/lE3HuL2szUyBz4trr4E
+p5mNjBwkn2O88OHiN05mHOEWHhLYSlynJOwS1JcNhBUmT6y2uXygpYf/GR0LsHE0
+NOn6Vm95Q5AYcbmYs451Kr39qGnMlwyxDUzfFo1EeRoHZFc/RkgJT548D87o45gl
+Jw94qUSBAgaKf8WpQgRz1M2RR9OYKuztSM+DKSfeVcUzj84kk9gCSgdZwyj3UG01
+oZ84WDDS4mAz+TmKJzGxzqge8bHol9ttpyYyOdOMD2ZvKv84K6Su+D5bjt6uF5QI
+o3oEm5VUaKDMvEKEJtFnO5acMHOGMTMQ0dNueGYYci4J9EW/Su2DUMxB0h2B1sfI
+6sqXlP05kWv7pf/pUOlvGP6znFtfbyMY2BtdVGzEUVeVASfe239fB75I+L128bYJ
+aFo1Bsu0CB3JCQRuUdTjxDGR83KqtF2LVN4glJgMkhchcfBmxvTUgKqECVZ/rflh
+r0T1o6Auk2cLRbKgKw8fqumcwCHZFmbk84fV5sgnCu3anReDhfvhWGcE2RgXnud7
+uuto2IkLUvhfNZfJHNSTuuchuiXO7l4ZoLG7L8+8LH3N5+qr3aAYzlpsFL6EJSOZ
+rbcAvnlcv+D5DnlxrU9DNvpjYfJJ4RUtGWtYbs6Y6Q2XMpRW1BY+iEnIVDC8y/6n
+gCiN5meSCLyf3ZO3S1Kb+hDA64BgINK10L7nyfMjQcp7r+Tes5M6qoG+5+nSs2fu
+KGRNvztM6jn8s0cDx5Oslf05KcgX8SMWw/4FHCjlUy7/C1gTIOWTyU/f+oRpbeMZ
+DXgOP/ebXGkUxr6eXEDgCqCrDzLbmVGw5bceXeB2nWYYiM4ylvDyYlxaGqcHqbCc
+QeqmHetXQwRPwaS3DfOKk2okNdWmzDAF8C+JeDIKyy/wnWN+gqQoW9ncKMERYsqn
+kwECMSrLMD2fM0lIi6yU88oin6LhEuDe8/1WkJKsqYY4SLgz4+SsR099wGv0/KB5
+0E5FLizPWTtsZqCXy6JXqD7dyE2l4uMwNFuSoPv3aUpArdhNykA7OkbCMGmnp716
+Bb0429qY4YEokkqy8hF3N1/bv2lx1lXhmY4gCBxxJhSU3IC9IpAL8UNT+B0w51zG
+8IjB2fKUQFu55nVfjNkXoBaT6yLolhqBOkPWg3gc1L02CwPhEdl1C0C8pBqvywbs
+Qd0dmrH3TJt7xTzxUImUGBjzsJefpGX7lKGZfelG8PuRhR82n+1A2IfyVajriZJ0
+cLyoAGHu3+JEGog27H59E5uwH8Ap/op7BVdggPx5hjCmuvzNcAsqlkGkX+UGt8T2
+RKPhTuwgaB4wtYys1E8+1bsCRizPfUPOUsfOzipU9phvCzasxCqhvp4VQCzl66UQ
+8a9CNz8jRSvS3shGXfTTkiWqBBUwgHWLzTxGy3wPMVBUN3CdCq3ApGycdXjuvzYp
+bYrBMSf5ICfuD4rg0rJ2aVJmXo13NmMJ0jMtSFVDTCqld7y6RIZCp1PJSl+eKXyc
+Nng39TIfGNJcRGsF8HeH9O9wTr1VWy48auxVhRiavMH9QiB8XD0OCr96PulmyYff
+eJwThYy0FCj7TNl9kaD/8FRzp+LyTSD4JYgbgIgWxuaqoHPCNFcskTeaAexu8hr9
+BF3PRnvS2doqDBPO1p7Vw7TQPQ5uuSVYFpP0KcxRYUbmVPfg43brrlpjwb43yDAo
+pDanrRHgSN2TkdA1/rwXeI6lQkQ1CMV5rXApQ6qGUoyA2bM8nlEMQQCfHk6YsatG
+TNshCQPh5NpB3+kKeIqrhU0r1qSb28WGpPk0imZW9Hm4hNpAL2PTxu4oxEqmnD7F
+56DhfMVMyPBSorQO6Vo10wD0SRh7GjKkEsduO6acbVz0gkoNZ5P1i1pHU7t+nBS3
+mZjq4Iv4QNWyIvrKpm22xpPXE8uQ6ZypcQWpjB2J8CrQyy0x10bGDTPcxzn1SE9m
+tttuySzQLt0E3Le/JMl56AeW8MBnG6+VsZODXMAlgyNCiSy+WJrhlm0R5mtzaL8q
+JxIbqYSZbBzW28KFju4/IT7MYW1W97V1cT4ZT6eH2TMRmItl0eXw0DNfyXBw7GtG
+UjHWGcjiBbjoihHrrjhEl+vxhL8bnS+EA7dl1TTpHc/7fv2mCDJaXjUlHbm1VEFN
+4uNB4wpzZ4iU5ckvKY/6M912tCVullf5kAmTca6rm6Z7PrH0Yrw7k+DENwO/ZsZt
+h3zUKyqg1EekxMOTjAV9sZzzEbZ8yQg/N7RVqrOWuMoSdL9OgLzmXtmx2F7AyLwP
+YjQcb5Yd43aAehO0MriT+EyY5xr54w==
+-----END PUBLIC KEY-----
+AUTOSSHKEYKEYS
+}
+
+# ===== Release signature: update check (added by SIGMON v1.5.1) =====
+# releasesigverify <file> sh|asp [key file] [name] checks a downloaded copy: 0 genuine, 1 altered or signed as another file, 2 can't check here, 3 unsigned, 4 no key; install an update only on 0
+
+relsigopensslpaths="/usr/sbin/openssl /usr/bin/openssl /opt/bin/openssl"  # where to look for openssl (any version checks ECDSA and RSA-PSS; one with ML-DSA/SLH-DSA, 3.5+, is preferred)
+
+# -------------------------------------------------------------------------------------------------------------------------
+# relsigopenssl prints the first openssl found for the release signature check
+
+relsigopenssl()
+{
+  local b
+  for b in $relsigopensslpaths; do
+    [ -x "$b" ] && { echo "$b"; return 0; }
+  done
+  return 1
+}
+
+# -------------------------------------------------------------------------------------------------------------------------
+# releasesigverify $1=file $2=sh|asp [$3=key file] [$4=file name it must be signed as] returns 0 valid, 1 not valid, 2 can't check here, 3 no signature, 4 no key; a post-quantum key is required to match where openssl can read it
+
+releasesigverify()
+{
+  local f="$1" t="$2" keys="$3" want="$4" o b n e last start d="/tmp/relsig.$$" i k kind tag kt txt dg po rc=1 h=0 clok=0 pqt=0 pb ps ok=1 hd
+  relsigfp=""; relsigpqfp=""; relsigpq=0; relsigpqkind=""; relsigsigned=""; relsigerr=""; relsigfile=""; relsigproject=""
+  rm -rf "$d"
+  mkdir -p "$d" || { relsigerr="could not create $d"; return 1; }
+  if [ -z "$keys" ]; then keys="$d/keys"; releasepubkeys > "$keys"; fi
+  grep -q '^-----BEGIN PUBLIC KEY-----$' "$keys" 2>/dev/null || { relsigerr="this copy holds no release key"; rm -rf "$d"; return 4; }
+  case "$t" in asp|htm|html) h=1 ;; esac
+  n="$(grep -n '^#-----BEGIN SIGNATURE-----$' "$f" 2>/dev/null | head -n 1 | cut -d: -f1)"
+  last="$(grep -c '' "$f" 2>/dev/null)"
+  if [ -n "$n" ]; then e=$((n - 1 - h)); else e="${last:-0}"; fi
+  if [ "$h" -eq 1 ] && [ "$e" -ge 1 ]; then [ "$(sed -n "${e}p" "$f")" = "-->" ] && e=$((e - 1)) || e=0; fi
+  tag=""; [ "$e" -ge 1 ] && tag="$(sed -n "${e}p" "$f" | sed -n 's/^#-----END \([A-Za-z0-9-]*\) SIGNATURE-----$/\1/p')"
+  [ -n "$n" ] || [ -n "$tag" ] || { relsigerr="it has no release signature"; rm -rf "$d"; return 3; }
+  o="$(relsigopenssl)" || { relsigerr="no openssl here can check it"; rm -rf "$d"; return 2; }
+  for b in $relsigopensslpaths; do
+    [ -x "$b" ] && "$b" list -signature-algorithms 2>/dev/null | grep -qF -- "${tag:-ML-DSA-}" && { o="$b"; break; }
+  done
+  relsigerr="its signature block is damaged or followed by other content"
+  : > "$d/body"
+  if [ -n "$n" ]; then
+    start=$((n - h)); ok=0
+    if [ "$start" -ge 1 ]; then
+      head -n "$((start - 1))" "$f" > "$d/body"
+      tail -n "+$start" "$f" > "$d/block"
+      if [ "$h" -eq 1 ]; then [ "$(head -n 1 "$d/block")" = "<!--" ] && [ "$(tail -n 1 "$d/block")" = "-->" ] && sed '1d;$d' "$d/block" > "$d/inner"; else cp "$d/block" "$d/inner"; fi
+      if [ -s "$d/inner" ] && ! grep -qv '^#' "$d/inner" && [ "$(tail -n 1 "$d/inner")" = "#-----END SIGNATURE-----" ] && cat "$d/body" "$d/block" | cmp -s - "$f"; then
+        sed '1d;$d;s/^#//' "$d/inner" | "$o" base64 -d > "$d/sig" 2>/dev/null
+        [ -s "$d/sig" ] && ok=1
+      fi
+    fi
+  fi
+  cp "$d/body" "$d/pqbody"
+  if [ "$ok" -eq 1 ] && [ -n "$tag" ]; then
+    ok=0
+    pb="$(head -n "$e" "$f" | grep -n "^#-----BEGIN $tag SIGNATURE-----\$" | tail -n 1 | cut -d: -f1)"
+    ps="${pb:-0}"
+    if [ "$h" -eq 1 ]; then [ "$ps" -gt 1 ] && [ "$(sed -n "$((ps - 1))p" "$f")" = "<!--" ] && ps=$((ps - 1)) || ps=0; fi
+    if [ "$ps" -ge 1 ] && ! sed -n "${pb},${e}p" "$f" | grep -qv '^#'; then
+      head -n "$((ps - 1))" "$f" > "$d/pqbody"
+      sed -n "$((pb + 1)),$((e - 1))p" "$f" | sed 's/^#//' | "$o" base64 -d > "$d/pqsig" 2>/dev/null
+      [ -s "$d/pqsig" ] && ok=1
+    fi
+  fi
+  if [ "$ok" -eq 1 ]; then
+    awk -v d="$d" '/^-----BEGIN PUBLIC KEY-----$/ { c++ } c { print > (d "/k" c) }' "$keys"
+    relsigerr="its signature does not match: it was changed after signing, or was not signed with the release key"
+    for i in 1 2 3 4 5 6 7 8; do
+      k="$d/k$i"
+      [ -s "$k" ] || break
+      txt="$("$o" pkey -pubin -in "$k" -text -noout 2>/dev/null)" || continue
+      case "$txt" in
+        ML-DSA-*|SLH-DSA-*) kind=pq; kt="${txt%% *}" ;;
+        *Modulus*) kind=rsa ;;
+        *P-384*|*secp384r1*) kind=p384 ;;
+        *P-521*|*secp521r1*) kind=p521 ;;
+        *) kind=ec ;;
+      esac
+      if [ "$kind" = "pq" ]; then
+        pqt=1
+        if [ "$relsigpq" != "1" ] && [ "$kt" = "$tag" ] && [ -s "$d/pqsig" ] && "$o" pkeyutl -verify -pubin -inkey "$k" -rawin -in "$d/pqbody" -sigfile "$d/pqsig" >/dev/null 2>&1; then
+          relsigpq=1; relsigpqkind="$kt"
+          relsigpqfp="$("$o" pkey -pubin -in "$k" -outform DER 2>/dev/null | "$o" dgst -sha256 2>/dev/null | tr -d '\r' | sed 's/.*= *//')"
+        fi
+        continue
+      fi
+      [ "$clok" -eq 1 ] || [ ! -s "$d/sig" ] && continue
+      dg="sha256"; po=""
+      [ "$kind" = "p384" ] && dg="sha384"
+      [ "$kind" = "p521" ] && dg="sha512"
+      [ "$kind" = "rsa" ] && po="-sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32"
+      if "$o" dgst -"$dg" -verify "$k" $po -signature "$d/sig" "$d/body" >/dev/null 2>&1; then
+        clok=1
+        relsigfp="$("$o" pkey -pubin -in "$k" -outform DER 2>/dev/null | "$o" dgst -sha256 2>/dev/null | tr -d '\r' | sed 's/.*= *//')"
+      fi
+    done
+    if [ -n "$n" ] && [ "$clok" -ne 1 ]; then rc=1
+    elif [ "$pqt" -eq 1 ] && [ "$relsigpq" != "1" ]; then rc=1; relsigerr="its post-quantum signature is missing or does not match"
+    elif [ -z "$n" ] && [ "$relsigpq" != "1" ]; then rc=2; relsigerr="its only signature is post-quantum ($tag), which needs OpenSSL 3.5 or later"
+    else rc=0; relsigerr=""; [ -n "$n" ] || relsigfp="$relsigpqfp"; fi
+    if [ "$rc" -eq 0 ]; then
+      relsigsigned="$(tail -n 1 "$d/pqbody" | tr -d '\r' | sed -n 's/^#Signed: \(.*\)$/\1/p; s/^<!-- Signed: \(.*\) -->$/\1/p')"
+      hd="$(tail -n 2 "$d/pqbody" | head -n 1 | tr -d '\r' | sed -n 's/^#Signature: \(sigmon\/[0-9][0-9]* .*\)$/\1/p; s/^<!-- Signature: \(sigmon\/[0-9][0-9]* .*\) -->$/\1/p')"
+      relsigfile="$(printf '%s\n' "$hd" | sed -n 's/.* file=\([^ ]*\).*/\1/p')"
+      relsigproject="$(printf '%s\n' "$hd" | sed -n 's/.* project=\([^ ]*\).*/\1/p')"
+      if [ -n "$want" ] && [ "$relsigfile" != "$want" ]; then
+        rc=1; relsigerr="it was signed as $relsigfile, not $want"
+        [ -n "$relsigfile" ] || relsigerr="its signature does not name the file it was signed for, so it can't be taken as $want"
+      fi
+    fi
+    [ "$rc" -eq 0 ] || { relsigfp=""; relsigpqfp=""; relsigpq=0; relsigpqkind=""; relsigsigned=""; relsigfile=""; relsigproject=""; }
+  fi
+  rm -rf "$d"
+  return "$rc"
+}
+# ===== Release signature: end =====
 
 do_verify_signature() {
     local TARGET_SCRIPT="${1:-$REPORT_SCRIPT}"
@@ -557,7 +748,7 @@ do_update() {
     local TEMP_SIG="/tmp/autosshkey.sh.sig"
     local TEMP_SIG2="/tmp/autosshkey.sh.sig2"
 
-    if wr_curl "$GITHUB" "$TEMP_SCRIPT" 30 && wr_curl "${GITHUB}.sig" "$TEMP_SIG" 30; then
+    if wr_curl "$GITHUB" "$TEMP_SCRIPT" 30 && { wr_curl "${GITHUB}.sig" "$TEMP_SIG" 30 || true; }; then
         wr_curl "${GITHUB}.sig2" "$TEMP_SIG2" 30
 
         if verify_file_sigs "$OPENSSL" "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"; then
@@ -982,3 +1173,109 @@ case "$1" in
         install_menu
         ;;
 esac
+#Signature: sigmon/1 project=AutoSSHKey file=autosshkey.sh version=1.2.7 sig=ecdsa-p521-sha512 key=sha256:684b7b8e1c0b01784cc323603e4ee0e7422b83d77f8ba48d0333723a2eaea4ab pq=ML-DSA-87 pqkey=sha256:cd19d37c928f379c31423555b3c9796c69bc952e6841a720f4467515381fa8a4
+#Signed: 2026-12-26 22:21:15 UTC (v1.2.7)
+#-----BEGIN ML-DSA-87 SIGNATURE-----
+#g/b39T7tNbV+Ng1Wig+tfoSZEqJisyi5AFLOhC8nrWJUU+K6O7VFZQLtCx4BkHkS
+#HnTTjnQlwd51rieVgpYVyLzgCTs6viYWvnl8Fb+2CYrogq2d2vlyxRya+Wlo5UTl
+#0VlvO3R/CGTGxL9eqi6bY81B5Eefg5QtNnSVJ3qDyOnQDP2dTg+i1EqJkz3HmC1Y
+#yGjckLNnkMEVWh4Za9sDLVvZxMCFxLcK/xqkKjr6xrRXPqzEO4nVkh55twfEeK9L
+#u+MSWHY5+jLRw6VkeGRFnQu3UL7j2aAPaURtX1aZJ5evo/kYuiG3YVa/g5FUURRa
+#5C4MeHtzHk/4gYrcfSZt+35SEwh4zJDcYPeQYm/FWAWrrhK6JWMqHHOdinZzDmoE
+#M7CxAnz5LaGzD4aQrcrkKTKjeRYstkz5TCpH2D8tsWi9tX960VpIJk3kF1QFDU3t
+#ts/KupINpZHLWLxrklkfpJxRRNRl1OW0xSws771hN4d7Ox9SgE13sDZIJoWC/ch9
+#dM/Eebfvfdz/KHPAekjZgPWg6Z5S59S3xFxIM2kEm7uwd+jfvOLIYXCAI4cCh0LG
+#Dq6U7xbD/t+3mX2lPX1/V86Wn6gDqI1UMm90bT2wDc4kMLt9VdVKkBaXkjusCUPo
+#AS6SFErXbXnze82cJLr1ttzYGMogTOVhOKXH5/uIKP3o1Pi61TX4I9+kmS1nAMTh
+#E5jRFvVK+vuE55PwO1NxNI+pwxsK2Vqv+kpGGKAiMNqopoP8oJe/iKyEpvQ/jmfP
+#eFfWG+wPYXnp0WgQhn5YyV+GrW+x01fEWMxSqkpRKOuP+aNcY4sGrsalQfkNOuk5
+#y1OgOufuGHRJky4tG2t+6NkxLou1aOIX3MvGh81Midv2rlzMgtlJTtlzV2o6vRlL
+#wUOFGSR6VntrxEqJOReXiJ76XkAoQFCf8Pe0jQNB+LYvtfHX3scI/Osz+Q4fcnyi
+#oM3an9GIF/jOiR1EWtT+zU/71ayCzTDrVPg9JLSFYOIiCCv87FbiYr8lA++ovAUF
+#PuZCAxKvFKiJwnmazQdExbaNbZuI4Gzw1rC1G419PsBsX/vjY94KgWbCIUYP02OW
+#m+plpr8sdJp2+B/3Ehcn5834tj27DBNbjcjTAKwNTctPOT7t3mft0CjsjAVQm/Vu
+#RofuOH4p1WnVMpjIhHuT8+DjJpVm4ZBUZJ2jfWXQB0tJ0//mVBSqApHUnL2kNwnQ
+#ejBfkl1nncnV6vdjHybbJgx0InzAVbB44JJ2/L1dRpMIPl3nXJzFwTUZboU/2gfN
+#vcK0FonWuGRrJsVwDQlN8V0eQDmA86eCypsXcpBv9bVigOg0PAL1hrfZlwwtJrYf
+#hv2qppwK7v4H95pJR+Q2BlUbEVPh2kPO7F9QsPmKiekt96Cf7FzjXyszs4lu/Ouf
+#WHwzXDkGhtTsV/x6l3FCsjscS5ElBROGzN8dNWxnRqRxA/Uyo3eIdrIggDcF0JGX
+#kj9vPTB6kilt4EgkYzjP8uEH3Gwi5QBAiitQszz9ewwZ1In6f1isIChzoDuKcErL
+#kQdVUw/JnDOBChpojpyxrVJzbh69jqQrmsEzc8IyDukSnN8vTP9OEtVYqG7vFD47
+#WGWsQQgJ27K2jebJPTRlaY4pDibb5fbS4pxOeS51b3i346h0kbOewc3owikye//l
+#P9rieYYzQJOyef+jB6q5A7zeGPbo5UBcBHNFvWCfX006ElRh4roSnr59M5pYzPk2
+#JNnVaq4oNWI/YQS/F8kPXrgaOVsZWoIL75gWERV32mlLZXbshUzMmOsS6o4dnAiA
+#N4gK55SlpBgRdf4IFQtXWbZTEgM4orKGXvQLUS/SexhvXUfTpPySqA+veYBGhjBr
+#h/rkNKHQ9RmrcOeSOE21itC+Z52vSkxQtZHy/AFcSddrubuyp/9ptvUQfioLImqz
+#vy7eM6MxRyKMirt5u7On+HRh8nVzBFOHoDnb+KFForDdL5TR5mLdQwcILB2j7rxD
+#UaiP3ZjDuMeQH2PCRG2fIVgAqLBadNjfPoexGH/NYnmGEL9YNRVnzMSaffbkDOwd
+#3/jzyKxO3pDJkObaR8K5HiocAUAFnhsF9tAXDLDZT7H8cTrZ06hmqKiS0AQ7NdFc
+#nbTG4JrtyT3rdQQyzCrbb2sd20s16cngpU9R6tNrC+PLEgLCm0xVT7r07cULoYRt
+#xYjPoipPq3DkdqRDmC8jCH49c3dYnITfJdoTyp5o/wuy9ck2+sth2cCxaK7oCx9e
+#SJVMCyjqhCi6mb+7aHHGUsVtTj5nPRMjbUqa3KRHwONgkLisZG7QoDhmPfJL8swP
+#pwsQXbZzAgo3yK3y7+jDJoAk7ugL2C2aUwu/gQ96TPfFmCezFQuVsQiBM/0co2nV
+#or6X348enYRa37KbapGXYsz593QzJYGKcgVjetVa4Uo2AEvSAX33gsA+cwGDlmSr
+#IQootR0ssJ6/Ff6isxvSzn4YP1m7HwZseycOczoUerjuph0LLSIZiH0zKFnzfHbo
+#kZOjyh6UtX/FdvZDIZTSFRnY9tQobUpbjUcOngSEVWAUP5WApIovRX6w0CbNFUV7
+#t1Ck8yjllkKQYuY+Y8xSOu90KFbfKdV2U5YCHQHFrDXp+Z+vHbTMmKy0117BIARU
+#3DlEq4RsH//nM9WjiypwNLNrFMnhL6Cz0Rvf3bGeg8UEEHC1AK6QQdPBTnbjReh4
+#c0p1s9E36l0Tkrvq3XWCFjxBQHQw9gBtXaQE27DRPx/IekjDzgCHLGEdgChABQd/
+#yxME66b4i1AqfENUeV3Y7umIVlilL71LG5Hu7FPcfc3CxIsLhqsNCKjDD4eoIZjY
+#3oHwajnn+wRYVFZKfcSiOBZLod3GIS7ko4/qpOntT3EggdV3njY6NNQ/U93tQGpu
+#GL4dlUAA2iEezby4Nh0dXUm1Xhq4bTLCki121G5ul+kQ8NWlxJwLJvePrFm9f4kW
+#3GaPDx/m4632+k4e3iF8FscFWfk3O0SCiV+r+bt+tHOAoM1TFbOYMCl/gVy9We0l
+#zXgLG48VZGouQU19bj6tBIOIjahdUTZkNYxf1G1FQgswqkM8AoggHyRGkIKTTjGy
+#3nmS0clpNQm8oTxQoqyimzwXZFM85Rh/hdcTtbE8s0qFCQ8Wqlbul1FewqkiHf27
+#R+4bUwj1b/N+DBRpCmVQ19FkIQ8AiTwcDL8CTB2MJ8tI4QRPx9qLUhiRdidOJpqX
+#tIvZMdWQef3CHuXsdnO5fw52pkfjQGklD7x8dc2zHLamkEouW0zvhAXK+lWfipgp
+#xzh0zmqOainKO8aQNpuMiEsbrwhYy4HHicq3idZUkA2XP+nVc1lri2VAlwWs6i0C
+#3TkU4B1Htw8emFxK87qrqOnmDzkWrxKZ3g3IwEZ8kL7rw5YjcYt1MpXFCkASbYcP
+#WJa3lFxCoGN/A6YqZt4iTDTCSDTmxT643faqe8oxkwzQuCo8KeeGNl1QzuBIdN+9
+#qstV/998I5SdjszN7HEjU0HeC3pf+IOPKLDwD5odl9rPvBkWl5mAq7Bj1o8RVH83
+#xYBEex1Tf4QkUvoB3HS7zTWm54AO4afYahQFKrsYvBRapTUAn3/nrraoj/ZVA7vo
+#QQBtwtZfNy1M0/QEoPmKhWmw5zj0RUk9ulKKYbf9Etn8a9Soacj9cK+8dIILUJRY
+#KDMnGHKzoNY3cW/uK/zkzbs/YufGX2NhWlr4TwklS5NpiXiSUnh0dz0ayyyQXklF
+#utyQkT4HDK2fNx0HJx9B77VZvVpuRsAO8NIzEC18jglugj0SNWqP1MHeLtbCle7i
+#qhr/LS7NFpnwADb4lec08E1HVkLJ8YHKHu7hzeH5iaoNUsljkQxaZjvmZCXaZVI9
+#nkOmNfzEC1uvBqctMCJ/lMpKCEHYZzmOF5khsCq3T0u73Dpc+SBB2xJQKKctLFk3
+#OhiqdrA03FRsQ95HGYB8D1a04w+o1Fni4vIORezcUvlQfbkNHixxqAD7e5ZPZ5wj
+#n9BJx6KmwnoA2QxEzPwQP0kZQbVMvtm9wOFD0PwGzX7pTNISatKSD23xuXwX0nAF
+#vgsvdGu5zbF1jdsvNgeE3Ncea6K8IBJx5tV3xJfrOLFTBv5qEQJR9bNWbF9wK/MP
+#goGYHsxadd7aq4SdyH8ApLO7MWFKDUHXaKgMlbyE/fRGX7UpjBRR0msPMP1L9iBF
+#jekW8LXDWMeXRnyRleBvbr2c/Cpkz8ntjzZJbh9b57UNZPFhNrYe7+w89w/o3W3J
+#nLCeN6gD855cnHZsRedvfGTfqsqe/sW/rYLOJwCv8UB6NYHBfUTmKQlnWkdzVFmR
+#Fyw8zQ+jrygHV/nk99MUuyn4fd0gnmo8tTnUulLiO+8lLXI0EpGir5CrqGbey7tS
+#kHBOWnisAP0Z/B85lMt9wbMSsqe9flVcGQKAKYca1VxDgycjLBmB2/dQVTiOXjwB
+#EBPT1+gd7kmOXKj7DRKvqE/UiByDVrrfByqPAAarf0IhVC2CS/frxmk1kHVvpFC3
+#hTDPiLMhA8rm1/TqklIA13fT4720ThG4flAZY3L3ijUYhntYdgLk9to4s6VwModI
+#0oy/7TaejCOeT9zUzTn9ygxqZomvGOCXeZXLTvPYEIwql3jiATAn2oemFTFSDx+X
+#hGFc7MmzNwpVlYt1vkA7x2Kdsn4DX9/5mUBO1HEaDG6fSMA0ZBgEDqqzln5TbS78
+#TxRyRRKjjhbBBK4lXd3ekuROY2WJBBbeZ56TJiXaJmQ19oltxBuoFZUJoFp5zAX5
+#kZnlWxScw0zRUUDr5GblRtz5dbT/nJ5cnUtY7T9lkH1T79tnPys5EMgfzyMD6Rlx
+#3UWzz2JFTPyp0Boyx9mMPnxZFjWYPs8ID8/95eJ6wm9r8fJx5DreOfkd25AKaos2
+#C3uKLAs4Gqj16IGBTw85iQ2aYBB4nHxbjKYvwc5zLtwc2J5kPhsq6e6GEJ1ik8bK
+#vl4olqE+tRxH880s+h2tiv3GxAsUhEn/tE9HbIVAFwqbsbDyZrAi2t/SDO3VCCCw
+#dyo07ZUP5kE/6tp0WKnOh2vDhXJFjBfnviaZgqSfEgtugTM3RgE/45xZmg3CFpxD
+#oMrT3uT0Yt5VDAvJgwNuGqeg1VtHNUAXvAUlypwNs00teFlFNlOCZL0sNbXOE/8m
+#KB3wkmgNdsK47ZL1P2p5WgmJOkYtVjyqN1e5a+fKwSZbdwJD0IQlek23pgGgtKYD
+#MqgbUKinWt/yb3GODVpaXYF4gS0ppuXPs45FUNDgmplGcqxKuWk3WkmYoMnIybpF
+#fopevYEwLdn5fm0BO6QsSYZdkXlVapVmT2iJWY1GOgzg5t9AAnqItGEoihLkoRO9
+#BO7eDU5uLQsDq6TE0oN2FNw6WHEEnqXRuT59q893mDDd8pNX97PIta1Tn9AuYhSH
+#0jZ08hTVYwBbBCzuEWSPj83KTL2UWxmtVgGYBafh3qOlrQTPqHRYhK7gatqY09l3
+#259NCA4h1M3e4blNgEap4n9M3Aq2qc3NgPUp8AhFqRWNNcoUFst5m07o+oG+iiWj
+#KubqWO+QbimlyEQn0eIJY48QiPt4Lq5GzaevYXM3pofMqBUQ4p03n5S5roCK6kH+
+#8m0p4IM2tKqOjH4uGauqxN57jI4oSyaCC0EIY+M/likaVVDLK3nsIYb/FHbhDT92
+#+7S04iC7JfIv2OwynsV33z2/HS5/xdkcjV7BAe/Mpxl0EhKM4Lt1mhwaZDkv19kq
+#cl+dNkrUedOlM83mwuk+3h5uBQrTDjVvD7eN8QniiZwV+/UwfHjOvzXxRrVfo1hO
+#8w6NqklIJAuobxmpT/4P/tPn7Z95maI2j4pPrPx3l+AZmjAhOXdQFZuMoJNlvXnn
+#L2vafd3BXnzaHVCOzd3HBJ9gL0eIa+Q2lU8vU3CwvbFQA1RtU2XeAOdme3RxlcUW
+#Wghlzfh8OPvrqNIrNVOS75bXTrnmIvqpZInDnk1CQWoW+ePkAQInol32/G23ftP6
+#0grM3ScvGBs/FRrLmBCrcP7ZiIlmc6D+jlVovZ2oWYYZBxhxR7bd6AA5zvnwX1IX
+#HUPp7FNJ52/M+vuNQHdk71GMQGUBualURAELqs337JcQn6Ct+f4LICUoKkVdlK60
+#0t/j9ijN2yw0qdMFGkVxgJ0AFTVAR1b+HCVGSYGozNfjAAAAAAAAAAAAAAAAAAAA
+#AAAAAAAAAAAAAAAGBxQXGyEoMQ==
+#-----END ML-DSA-87 SIGNATURE-----
+#-----BEGIN SIGNATURE-----
+#MIGHAkFdNx0TnxvZfRrarW3Z9OMjBNz9kXBQnvPydVqsrtbpVdFQWfsT8kCBaRX6
+#PuFArI7ki0ohMObX/6dJqi68X9zydAJCAcs9AFA99gqWbgyU9Q6y0f38zybs7gfh
+#3XhnfO+/Ar/mjC1/4RXCApDUJyoS80Gcht4T03mmDEd82+e9RJlC+qi0
+#-----END SIGNATURE-----

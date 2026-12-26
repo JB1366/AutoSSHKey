@@ -1,6 +1,8 @@
 $\color{blue}{\Large\text{AutoSSHKey - available on AMTM!}}$<br>
 **Developer:** JB_1366<br><br>
 
+[![GitHub release](https://img.shields.io/github/v/release/JB1366/AutoSSHKey)](https://github.com/JB1366/AutoSSHKey/releases)
+
 $\color{blue}{\Large\text{Install:}}$
 ```
 curl -sfL https://raw.githubusercontent.com/JB1366/AutoSSHKey/main/autosshkey.sh \
