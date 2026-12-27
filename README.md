@@ -5,7 +5,7 @@ $\color{blue}{\Large\text{AutoSSHKey - available on AMTM!}}$<br>
 
 $\color{blue}{\Large\text{Install:}}$
 ```
-curl -sfL https://raw.githubusercontent.com/JB1366/AutoSSHKey/main/autosshkey.sh \
+curl -sfL https://github.com/JB1366/AutoSSHKey/releases/latest/download/autosshkey.sh \
 -o /tmp/autosshkey.sh && sh /tmp/autosshkey.sh
 ```
 \
