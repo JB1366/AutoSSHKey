@@ -1,5 +1,5 @@
-$\color{blue}{\Large\text{AutoSSHKey - available on AMTM!}}$<br>
-**Developer:** JB_1366<br><br>
+$\color{blue}{\Large\text{AutoSSHKey}}$<br>
+**Developer:** JB_1366<br>
 
 [![GitHub release](https://img.shields.io/github/v/release/JB1366/AutoSSHKey)](https://github.com/JB1366/AutoSSHKey/releases)
 
@@ -10,15 +10,15 @@ curl -sfL https://github.com/JB1366/AutoSSHKey/releases/latest/download/autosshk
 ```
 \
 \
-$\color{blue}{\Large\text{Ed25519 / SHA-256 Fingerprint:}}$
+$\color{blue}{\Large\text{ECDSA P-521 / SHA-256 Fingerprint:}}$
 ```
-00806c045ca3d3d6a4c4bda1231eed057df0991a3a9a2680693cc658edd8d25a
+684b7b8e1c0b01784cc323603e4ee0e7422b83d77f8ba48d0333723a2eaea4ab
 ```
 \
 \
-$\color{blue}{\Large\text{Post-Quantum / SHA-256 Fingerprint:}}$
+$\color{blue}{\Large\text{ML-DSA-87 / SHA-256 Fingerprint:}}$
 ```
-b0d37ef4bfa0af9f48e6dd1967d7330fcb71ba0158b52088bea2c44b5ab5c4f9
+cd19d37c928f379c31423555b3c9796c69bc952e6841a720f4467515381fa8a4
 ```
 \
 \
