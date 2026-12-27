@@ -18,7 +18,7 @@ $\color{blue}{\Large\text{Ed25519 / SHA-256 Fingerprint:}}$
 \
 $\color{blue}{\Large\text{Post-Quantum / SHA-256 Fingerprint:}}$
 ```
-d33a10458ef8d809a93cd350c95fe6c068dbdb5a4da5d2f93083a183ba781695
+b0d37ef4bfa0af9f48e6dd1967d7330fcb71ba0158b52088bea2c44b5ab5c4f9
 ```
 \
 \
