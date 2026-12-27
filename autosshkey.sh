@@ -62,7 +62,7 @@ install_menu() {
 		printb "╠═════════════════════════════════════════════════════════╣"
 		printr "  SSH-Key: $KEY"                             "Port: $PORT  "
 		printb "╠═════════════════════════════════════════════════════════╣"
-		printm "$SHELL_TEXT  "                                       "right"
+		printm "$VERIFY  "                                       "right"
         printm "  $N1  Install/Update"
         printm "  $N2  Uninstall"
         printm "  $N3  Generate RSA Keys & Provision AiMesh Nodes"
@@ -392,84 +392,6 @@ check_github() {
     return "$rc"
 }
 
-get_ed25519_pubkey() {
-    cat << 'EOF'
------BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAEdtCIawanvftpEaWarAijfbjyZB8U4siBZY7C48X23Y=
------END PUBLIC KEY-----
-EOF
-}
-
-get_pq_pubkey() {
-    cat << 'EOF'
------BEGIN PUBLIC KEY-----
-MDAwCwYJYIZIAWUDBAMUAyEA0zoQRY742AmpPNNQyV/mwGjb21pNpdL5MIOhg7p4
-FpU=
------END PUBLIC KEY-----
-EOF
-}
-
-get_openssl() {
-    local bin tmp
-    tmp="/tmp/wr_pq.$$.pem"
-    rm -f "$tmp"
-    get_pq_pubkey > "$tmp"
-    for bin in /usr/sbin/openssl /usr/bin/openssl /opt/bin/openssl; do
-        [ -x "$bin" ] || continue
-        if "$bin" pkey -pubin -in "$tmp" -noout >/dev/null 2>&1; then
-            rm -f "$tmp"
-            printf '%s\n' "$bin"
-            return 0
-        fi
-    done
-    rm -f "$tmp"
-    return 1
-}
-
-verify_in_dir() {
-    local OPENSSL="$1" FILE="$2" SIG1="$3" SIG2="$4" WORK_DIR="$5" HASH
-
-    get_ed25519_pubkey > "$WORK_DIR/ed.pem" && [ -s "$WORK_DIR/ed.pem" ] || return 1
-    get_pq_pubkey      > "$WORK_DIR/pq.pem" && [ -s "$WORK_DIR/pq.pem" ] || return 1
-
-    # --- Ed25519 ---
-    "$OPENSSL" base64 -d -A -in "$SIG1" -out "$WORK_DIR/SIG1" 2>/dev/null || return 1
-	[ $(wc -c < "$WORK_DIR/SIG1") -eq 64 ] || return 1
-    "$OPENSSL" pkeyutl -verify -pubin -inkey "$WORK_DIR/ed.pem" -rawin \
-        -in "$FILE" -sigfile "$WORK_DIR/SIG1" >/dev/null 2>&1 || return 1
-
-    # --- Post Quantum SLH-DSA ---
-    HASH=$(do_hash_check "$FILE" | cut -c1-64)
-    [ ${#HASH} -eq 64 ] || return 1
-    case "$HASH" in *[!0-9a-f]*) return 1 ;; esac
-    printf '%s\n' "$HASH" > "$WORK_DIR/hash"
-
-    "$OPENSSL" base64 -d -A -in "$SIG2" -out "$WORK_DIR/SIG2" 2>/dev/null || return 1
-    [ $(wc -c < "$WORK_DIR/SIG2") -eq 7856 ] || return 1
-    "$OPENSSL" pkeyutl -verify -pubin -inkey "$WORK_DIR/pq.pem" -rawin \
-        -in "$WORK_DIR/hash" -sigfile "$WORK_DIR/SIG2" >/dev/null 2>&1 || return 1
-
-    PQ_OK=1
-}
-
-verify_file_sigs() {
-    releasesigverify "$2" sh "" autosshkey.sh; set -- $?; PQ_OK="${relsigpq:-0}"; return "$1"  # SIGMON: the signature inside the file decides now, not the separate signature files
-    local WORK_DIR RC RAND_HEX
-    PQ_OK=0
-    [ -f "$2" ] && [ -s "$3" ] && [ -s "$4" ] || return 1
-
-    RAND_HEX=$("$1" rand -hex 8 2>/dev/null)
-    [ -n "$RAND_HEX" ] || RAND_HEX=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')
-    [ -n "$RAND_HEX" ] || return 1
-    WORK_DIR="/tmp/wr.$RAND_HEX"
-    (umask 077 && mkdir "$WORK_DIR") 2>/dev/null || return 1
-
-    verify_in_dir "$1" "$2" "$3" "$4" "$WORK_DIR"
-    RC=$?
-    rm -rf "$WORK_DIR"
-    return $RC
-}
-
 # ===== Release signature: public key (added by SIGMON v1.5.1) =====
 # releasepubkeys prints this script's release public key(s); SIGMON keeps the lines between the two AUTOSSHKEYKEYS lines current
 
@@ -662,32 +584,27 @@ releasesigverify()
 
 do_verify_signature() {
     local TARGET_SCRIPT="${1:-$REPORT_SCRIPT}"
-    local TARGET_SIG="${2:-${TARGET_SCRIPT}.sig}"
-    local TARGET_SIG2="${3:-${TARGET_SCRIPT}.sig2}"
     local RC=1
 
-    local OPENSSL
-    OPENSSL=$(get_openssl)
+    # [$1=file] [$2=sh|asp] [$3=key file] [$4=file name it must be signed as] returns
+    # [0-valid] [1-not valid] [2-can't check here] [3-no signature] [4-no key]
+    releasesigverify "$TARGET_SCRIPT" sh "" "$(basename "$TARGET_SCRIPT")"
 
-    if [ -z "$OPENSSL" ]; then
-        SHELL_TEXT="$YL⚠ Verification Unavailable (opkg install openssl-util)$NC"
-        return 1
-    fi
-
-    if verify_file_sigs "$OPENSSL" "$TARGET_SCRIPT" "$TARGET_SIG" "$TARGET_SIG2"; then
-        RC=0
-    fi
-
-    if [ "$RC" -eq 0 ]; then
-        if [ "${PQ_OK:-0}" -eq 1 ]; then
-            SHELL_TEXT="$GR✓Ed25519 $BL✓Post-Quantum$GR Verified$NC"
-        else
-            SHELL_TEXT="$GR✓ Ed25519 Verified$NC"
-        fi
-    else
-        SHELL_TEXT="$RD✕ Signatures Failed$NC"
-    fi
-    return "$RC"
+    RC=$?
+    case "$RC" in
+        0)  if [ "${relsigpq:-0}" -eq 1 ]; then
+                VERIFY="$GR✓ECDSA P-521 $BL✓${relsigpqkind:-ML-DSA-87} Verified$NC"
+            else
+                VERIFY="$GR✓ECDSA P-521 Verified$NC"
+            fi
+            return 0
+            ;;
+        1)  VERIFY="$RD✕ Verification Failed ($RC)$NC"; return 1 ;;
+        2)  VERIFY="$YL⚠ PQ Check Unavailable ($RC)$NC"; return 1 ;;
+        3)  VERIFY="$RD✕ Unsigned ($RC)$NC"; return 1 ;;
+        4)  VERIFY="$YL⚠ No Release Key ($RC)$NC"; return 1 ;;
+        *)  VERIFY="$RD✕ Signatures Failed ($RC)$NC"; return 1 ;;
+    esac
 }
 
 do_install() {
@@ -749,43 +666,35 @@ do_install() {
 }
 
 do_update() {
-    local OPENSSL
-    OPENSSL=$(get_openssl)
+    local TEMP_SCRIPT="/tmp/autosshkey.sh"
+    local rc=1
 
-    if [ -z "$OPENSSL" ]; then
-        echo -e "\n$RD[!] OpenSSL on this router lacks Ed25519 support.$NC"
-        echo -e "$YL Install Entware openssl-util ('opkg install openssl-util') and retry.$NC"
+    if wr_curl "$GITHUB" "$TEMP_SCRIPT" 30; then
+        # [$1=file] [$2=sh|asp] [$3=key file] [$4=file name it must be signed as] returns
+        # [0-valid] [1-not valid] [2-can't check here] [3-no signature] [4-no key]
+        releasesigverify "$TEMP_SCRIPT" "sh" "" "autosshkey.sh"
+
+        rc=$?
+        case "$rc" in
+            0)  echo -e "\n$YL  [✓] ECDSA P-521 Verified.$NC"
+                [ "${relsigpq:-0}" -eq 1 ] && echo -e "$YL  [✓] ${relsigpqkind:-PQ} Verified.$NC"
+
+                REMOTE_VERSION=$(awk -F'"' '/^SCRIPT_VERSION="/ { gsub(/[^0-9.]/, "", $2); print $2; exit }' "$TEMP_SCRIPT")
+                cp "$TEMP_SCRIPT" "${REPORT_SCRIPT}.tmp" && mv -f "${REPORT_SCRIPT}.tmp" "$REPORT_SCRIPT"
+                rm -f "$TEMP_SCRIPT"
+                chmod 755 "$REPORT_SCRIPT" 2>/dev/null
+                return 0
+                ;;
+            1)  echo -e "\n$RD[!] Signature verification failed ($rc): ${relsigerr:-signature mismatch or damaged block}.$NC" ;;
+            2)  echo -e "\n$YL[!] Cannot verify update ($rc): ${relsigerr:-Requires OpenSSL 3.5+ for ML-DSA-87}.$NC" ;;
+            3)  echo -e "\n$RD[!] Unsigned update ($rc): ${relsigerr:-No Embedded Release Signature}.$NC" ;;
+            4)  echo -e "\n$YL[!] Cannot verify update ($rc): ${relsigerr:-this copy holds no release key}.$NC" ;;
+            *)  echo -e "\n$RD[!] Signature verification failed ($rc): ${relsigerr:-Untrusted or Altered}$NC" ;;
+        esac
+
+        rm -f "$TEMP_SCRIPT"
         [ -t 0 ] && pause
         return 1
-    fi
-
-    local TEMP_SCRIPT="/tmp/autosshkey.sh"
-    local TEMP_SIG="/tmp/autosshkey.sh.sig"
-    local TEMP_SIG2="/tmp/autosshkey.sh.sig2"
-
-    if wr_curl "$GITHUB" "$TEMP_SCRIPT" 30 && { wr_curl "${GITHUB}.sig" "$TEMP_SIG" 30 || true; }; then
-        wr_curl "${GITHUB}.sig2" "$TEMP_SIG2" 30
-
-        if verify_file_sigs "$OPENSSL" "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"; then
-            echo -e "\n$YL  [✓] Ed25519 Signature verified.$NC"
-            [ "${PQ_OK:-0}" -eq 1 ] && echo -e "$YL  [✓] Post-Quantum Signature verified.$NC\n"
-
-            cp "$TEMP_SIG" "${REPORT_SCRIPT}.sig.tmp" && mv -f "${REPORT_SCRIPT}.sig.tmp" "${REPORT_SCRIPT}.sig"
-            if [ -s "$TEMP_SIG2" ]; then
-                cp "$TEMP_SIG2" "${REPORT_SCRIPT}.sig2.tmp" && mv -f "${REPORT_SCRIPT}.sig2.tmp" "${REPORT_SCRIPT}.sig2"
-            fi
-            REMOTE_VERSION=$(awk -F'"' '/^SCRIPT_VERSION="/ { gsub(/[^0-9.]/, "", $2); print $2; exit }' "$TEMP_SCRIPT")
-            cp "$TEMP_SCRIPT" "${REPORT_SCRIPT}.tmp" && mv -f "${REPORT_SCRIPT}.tmp" "$REPORT_SCRIPT"
-            rm -f "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"
-
-            chmod 755 "$REPORT_SCRIPT" 2>/dev/null
-            return 0
-        else
-            echo -e "\n$RD[!] Signature verification failed! Aborting update.$NC"
-            rm -f "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"
-            [ -t 0 ] && pause
-            return 1
-        fi
     else
         rm -f "$TEMP_SCRIPT" "$TEMP_SIG" "$TEMP_SIG2"
         if [ ! -f "$0" ]; then
@@ -1191,108 +1100,108 @@ case "$1" in
         ;;
 esac
 #Signature: sigmon/1 project=AutoSSHKey file=autosshkey.sh version=1.2.8 sig=ecdsa-p521-sha512 key=sha256:684b7b8e1c0b01784cc323603e4ee0e7422b83d77f8ba48d0333723a2eaea4ab pq=ML-DSA-87 pqkey=sha256:cd19d37c928f379c31423555b3c9796c69bc952e6841a720f4467515381fa8a4
-#Signed: 2026-12-27 11:59:42 UTC (v1.2.8)
+#Signed: 2026-12-27 20:15:31 UTC (v1.2.8)
 #-----BEGIN ML-DSA-87 SIGNATURE-----
-#ihwsknwd8crnGapKDYDhvj52tgKgzmJ0w4dcXJHYqjf9AFdhhkKq0k+kSpukKrOS
-#jWDTNDiNR0sKiovUbU1lLNgJggp32XPxt09PpOn0V/AOjPGlQq1JBhUUIb4CrzNH
-#K7tYaICgZajsPr4dSmq0ZlV1+s1iEkmEqrObsr/FLlMfwpwqsrZ7SNNrzW9wH1T8
-#IFGcW0SO+Gu25V1w33afQwlomZPh1b5Wi7nNpqYraVDtGBBYU2Dy+bmAjSTHXiVd
-#pX40a3tmmO110N9Xn5NnaLBCJitRfTlcQu7hkm2EHhayMl/jSm3797Pf9AcJ/v69
-#SDxg93K8nRr9CTp1pVO3wOL8r43LZWj8Waasoapr/dNOdMcwkzLX818XBgVOG/ak
-#MaNpIJLOmkO20ZvEY0UUgktR3Qi0xf5gOzgo1OzkClRf7yHc8mbWNrtcg48GsOQ1
-#EjqdfUdIE6CRe6/xIw9h6k6eMJg13IuCDFU68JASRPeN/Uc3M64AqtnmU6g9rnMz
-#2MqTAVU1FAAlqPspuHGDhV14ubjbfYdSwPNvG5KymhCZlQJYWPcpUU44Nzc8MHOH
-#Jv5+Qm5L/3GFZkowiulLYpAQ5lhc6ZMyyYPsuxNWyP2VSwPvQWh8+0qpd8UtTy+e
-#IRwshoJN6SGgpfvpvpIQrpT11Re5eGLqgtEkELeXPhMS7zbFRWQayScuGAwyent0
-#36INzrFYhYHvGREvuiVwU+VUiW6I4V/GojQ0Slea3UndYiZjJHqv69r3G7kP5eaO
-#wI5KrenTvUGvuqAI/4bNlluJOBZGNLdYIjTNIhigIeTgtwZ1VKHvJPuGY5WrGyi1
-#Y5/SUVaaK9U4uLk2L/d31UEQMuSXvNN7GmUKTR8sMPsrEsgiRytu49QxS6MK8G2w
-#BYd5LqefOmAGrnzfPbzjhJ9EkoMLA88NRtndPkA4tvrms5XxUWfGeoyrwP3f1huA
-#ZItqun+r0aoVPcDJqJkEtaL8xbw/AYFNrG5JRA7hgBCfsWGG7B4I29G66yCjnNq1
-#Dpo4YlJsU6djEJ6wHnWSm7bwGwZWxylyycq5fHqIJwImphMIG/PsSFEs1Jn43YHZ
-#jdSXIS+SrSt7ELYjscODAdiPUFbFFcA9mn8bqb8vIPokgwYY/KQ/41QmBPMGVv9l
-#I+MOAd4jo0xyGrk1riXLZhkf9NkhcdYqEeyFAGRzWRsqe1cYUzHgaxqckNtuiTS6
-#zAF5Hk6pOxQZlesDpu116lwRlP6RKl3FAWnxbuHjeUgZ75r1tCPdigUxAMxHEBk/
-#bydN0C4mvVxWD5HQT2Xz/lovDzWAx5+HSs3ctn6bUM508OJy19NT+tE0+Pc8gmGI
-#DiqMB4TI703Emcv1yrkhp6nkO7TLY1Zxp/iJ6921L/qPcAn5wwO0qiCS2P4DrHgN
-#TGuwNLZNR+jiJMXcjqf3bKFM6cdlOViPvm6kvn97Bx29oG0dGTokyVGM4f84QMUy
-#IrNbAJODSvmkCpg8KUjeC03i6NKc8FKf0sk6EogYADGC23oKMeN9Stkk9d41wkTO
-#Uuaep2xQTE50t8R5OTUc2QKhF92fp2FI5H4VNE456VhXAflK6/ggBf2fBOwfOdUl
-#g6bll044eDQdxZBIXPH6F4Sg+JQuDoqT+8UU02Ce2JNM4oQuoMsiL/sM7/oK0USb
-#74o4imk9pYWpus7M5DRbL1gQl7whpi1GQvlBlt91HzWIhDJ+mL5e6UNedOhP0erj
-#HQVfyHGCGYgYBy5vpmqXLtQi8RMd+NohjmHS07z+AI+vNEVLoBq4KVFg8SieM7cj
-#AmLeuz0K2+++S7MfZkHHQWMrKszZtuoROTMJsVdFbYSMm9jBIoCYb0VAmn50c0GJ
-#i+tqF5vYJ4ZGbYDnR5YbC4u+n3LeuFEVQdXnWxjOrCtduwkmq24bZW82liJJsy9o
-#WFKlY0khmJ725HDTvZtdbl6c9a50+L2RIwuKO43xhmR3WbO3w3SxeynCrZBusPNT
-#0SRR8XOLm4kS/mXgNT2fB0VrLAU4uVNSJeaRIJblxHjFRmD9kFVkMjFrxRUFATuG
-#Kfz6h1xdLj99EJvlNAdXkobPCZVLfn6Lg+RXft+M41Wxf8AdRUkRzDLiTGChz2rU
-#kGlvmUksuKKPr0lciSeadJwqADLtoLjYZ1zYrvtXtaNUcMB4Wa7lCbPP0rJvy9A9
-#T4QmOZ0zP2MQI3KHkx53tl2D4SAWK8jVn8ZuZ7+fPmcUJt+pYRBDjYFncJhXMZve
-#G9Tvcwly6FiNh05rgF8EnpnxZIuaVVMpcJcJjhJe87YwfdT1o9n7TlW/qfCoIZ7P
-#Dc8rGvmwctTSf6gFkU5o0UtUm6om39L09+1+f1VoSjD8e5Nbb7u61/ZcNdaycPxT
-#hJHvDk0yUtyceghvnwxvM5lsvJ3R9tY2S7f5c7R6XkxDsyKII0X98AbZUWcdYEEu
-#Hchck9e74v1s9qzIQMP3q+Al/buwechO2WZH4SAWYm+8yKXfbDqJwXrt6NI+GwZZ
-#1pUlv8uuQGVoTIWh6X9ElWFlZVqGRgnz34pFPC3WxH6GAfM4iQE5epjxkZg3Swms
-#u/E1wiVDbgYe10r6sAw7QG1DUNv6QPBI2qJ/IAcy9nJaAcATIdg+jApv0DwGHM1x
-#6MuE6VYy18X/GAYr9F8vqkMR+s+CKlhAHsiJh5FXrjkRvYLSuwaR7/iUqgn352pW
-#/5B4oustBuAfNLiESX5OAHvZdWHdBtH8ZxgpCQwcxRlx23pYvDabvXCPGmZI6Wfg
-#UOJ4IqquKK5BslAB7U2BKW6m7kGsrGoiuKsYRfcxENcnbf6kZEGE0mwfWI3cdmFK
-#qPctgid5y4C3/rezQrYLfQStHTve8kYH73dBnWGQqOobUk8XNryCWMsSI/OBSCSI
-#06VV8DgiB1nMwuzVcJG/ArRanB1I0fjL+5OeGh1nfHGqqdIuaOqGtismUqZzgv85
-#sMUdlDM6Q3u6bOG6OI5y7pnImQuvCH4qydJoS9nbFhqm7wd8ynpeztuoIKWFEzBo
-#E2UMlHCLSVudLP6XA7IohDi4A14SXB4QSeYTX4PqDPbV6Df8xuncOUxalc+l6u1m
-#4x2LjQiyvArc6rOtkwbK/tVAHNvy4hzGOImS9B5zkWJRgiH3ycPEzsdLdr08T/vL
-#7RoRKYzC8VH0eBURjmbGNjew0JeWJdNl3FNsPvAxnuzY4xqv7KJ/w0UB4YCUjOPZ
-#WBsWoawDt0FqSL5nleC5xijicBb/ZulsMmr390tVEWbx6L+SpSqdT5GKNXxDRyH/
-#Kc/zchtt0wImj5qq2EYy8Jmgt+Wt6Bmu0jtg5fP0CwBlSHiLAkuA4++MrKVVZFHP
-#NpH8/t2vBlD2HA2XGA2MNOpQgGtRj7dYpnFFaUsPIEeBegYPQIhtSCD4ZkBf8jDS
-#N3uXPclxy4Je0AcFK6SvM14FeAvD3uzUs3iVVR4ahhGmV4QasxDGvMhb7X12FicN
-#09F/XpUtKlc5qxjmfzn+y7QVYSckVqNhF8nt6EzF8flNDHtPMv+tw0GhzahjRR2F
-#zVoRcgbQSjUJ1xVIdOPV2kcIX43pHgPUAsM1GjscOJFXhwDbppROg2xT+Pm+oZo8
-#chshYzyUkPD/3QA0qN7dIM0J7Sgnfctnd+8LPprCpg+VQnS3s5o7XZbe6ZohtEAw
-#r5GDRicWLTZb9vKABymwSMSPzwH3PBBIO8oktCBT1XcuNXtu+/R0cZ1BpUyP01ND
-#LYSB6OjLgwgtp3tZhFa3IcelLoeczZegyUR4HuXFbb8fSaD9wGyDTWLm+RTehyUk
-#NkLhWroAMkUQ6qgMUhmow+f8khKZdrNwlnJjHmnnfMnpTMCRpitfkg1x7gN/oR9e
-#N3CLLQbG7cIucvglXL3rmukmWvJZ2T4AXdK1ZXo3yWZKxblDuPd7tFG0zehJaEVj
-#A6xmUiEYcAaRrwH/Gy334BKek37GDj77pkrbwayv1yRWzDlK0gNlxrjWj2pmIv2P
-#0c9q6oKku/NOGrHoAHKuVA4Swz6HaRSF3sTy7boSTDsE75TOaSbveE+SpLnzyNNW
-#AFAF0luF91c/1jDFLWzQKNP1jzEItALTqHzhC41VISjkq1ifHNvw92kk1LYQRBFP
-#WgzdrMXVHEoYbuocP+lm9WmZsSjmzYjrVtV8VzALakSMXTKyeRjIotVKv9R85+Y0
-#7vVUef2XwAFGoraNY/Y3FnBmLpYAn61gW1dppdG+REs7fitKT3JrPTBS2/joLDcQ
-#4oGE66WpkyGIoClPjMTNj6n1RuAEkn95fXLebejn22GPT2ZPwF8+zxsvVXb4AgBr
-#Nc7Dx+YI2y0gZakRt9O3NEz67VZg94ywpTF4825+/D4iQC5mbG54kX9XfFYNzJ48
-#UoK0zUaUo8+1IJiQtuCUiWFXUs5lZMWjg+NhYhnOrnE0giHIb1bmB6JTUzMIXDty
-#5M3yWh0HqGlDwgMw3p4h4re8w2p6LS8a/+gWNtPfNOV5znkWqfMR/qnSVrWNA5VN
-#a5Taz2pZvbmzBeehe6Ep/TDsLrU1sM3Bi/qfF4wXuzNN/Rjv6p75tUikGIqv3kS7
-#Tg8Nqtf/XaPd3Vl3x2Nhoqg8A+ypIx96xPaKVmueBEkGzTp4ArHddqLKKCSyiv+l
-#eZ63gyoxuTN+5f22ZIfXrW6s9xyjP+NxwxinWmHF4dmZZr4eBbF9LgTgD+kMNZK5
-#7ptlAFPaKXiZwQI/+TDIwUf34eTn0xxoqe2rry66Gi6IywZhru54OqYMx68ZCe1c
-#8WvExQ03CuOF0jtCtTRVE7tEEg0PEUjJs/6uSLwuzFn8UFPxr/d4rbw4L31m/Q1q
-#xHTf79vwv8PpWL9PMIai4xNNEmcp+4EVBASij/UHtCe5aZElLTbvHa2CYdDsupvx
-#iJvr0XUAwTByS1Um0nwKLG4Am4s0GQEb6Odq90ROfGbMobH5tSAbxwou5pXae40T
-#3xACe4QJ44eXqXDGfpVagLheVyYvNORfbfhh9f5wHH/z1Mu5JNVHhr5RQs2Y/1rd
-#jwh3c0BeVfG5iyPT2qbX5pBQmJiNg2BVNFuFhAIMK1vMpxBdEXVWZxlPgrrlVBgf
-#ViV9GmoaZPXexCDI6HWEnTuofWTUG80wavC/xiA3WA2umV44zs11CtXf/WXEeWyE
-#QVtLyNPD/MM62YPqYt5XaLuNjQOnGBwnk9yv+rEMHvhDzSwjDNOrbhNgOU0gTu+Y
-#3EMXqhl4Pts8zYiW3XOmgUG9GzPQfY0W9Vbg+zqmIRVPVMzWVLsr5TyaYI9j/M0g
-#EWLC4K2P7hDBW7VZJKBtrs7MG2sAdvlr0e8FqDZfytajnCnFGuk7uhFNla33SCjN
-#Jwqqi09YTcxacj7INQXd98JoJhaJG0t/FucQyJXpEDf5GgUsUezwACy+RQe063gK
-#+wnFrcGeDzBYWbGdADkYD2ybU0TPyuUDBRjQkBgp0Q1y9ftUdnDZkIoAMvJrdnHS
-#nhI0ckH/RHqwxR6sbbHXT+VfNe2pUeCCysMULLQs3RGxLcT4srwC4KnYGDgpuMKm
-#ua0I3tPAVX35CNNSWPrC3t4S177rgO1+JUV0H8nBQiCsfY3c5shjOnF32ExxeO4Q
-#aelxWH5VVQWwPe735LIM/4mwnrHTa+R+tdeytUjl9qKzULCwEVEC4/qB0pB5OX0h
-#uxOIFrwW1M16obz8UzJDz1bot9BL60nzc+NJ90WbVmevsdy23jx8CVGxc7lRcZGd
-#JV0/lKmlMd13KRp0CUqOoTUjnfyMTRIYGFAMMjDJhEW+G73s4+0X7n1rMA1iU6HG
-#DsQQNbA3mwANEZI6XKMeyW13Dnxb5zRJbKBVcCryw29zdqnHDgsRoCi4V0i4ihAN
-#sTENPpfI58jbOSuZhK+8rVBRjM8FNVfqFOm335hYU26AfJ0GmJpeqCjpQ45+FmDg
-#j2cKUCgXdMT6Qtivl/Q8ep9FHGGudijEzpvkgyNMyyk2sd8ktG+6bBpZRAJtjQIq
-#DuwN8kaqZ7r9Bkn+xf6Emtggp8HmFiuiZbpjZJY/vSOaOYgPnX0UqS9+kPgr02KK
-#b0WOw2JYEGz5MGwbrNhKiyaL2r1d4zzRGNQVJzXibMWSlDY+UlZkeH0MIjw9T7Hs
-#MUFSVYCkrssnLDlFWpKkwfkwZoimrLbA3uwMGh8/Q2Nlz+sGLzFCSakAAAAAAAAA
-#AAAAAAAAAAAAAAACCRAYISozOQ==
+#xCt/HV/9cL4HtHWakxZGe1nJOZUIZYTNI2kmuZv8bXInqTBHrBW+3eQLtu72Mxl0
+#EjOKKMf46KpifNRcMOAAj4JnsG0Ap8R2Ebuh+hQlbWIb4ASWp6ep2RSoVPvtB9w9
+#7ei3Cu8483L1Tz/6XF+U1TU8Z9oTanhgXO39Q8WPyCEvj8kQyTZRHhzUaHPRdPb4
+#lzgn5z4NNIAWXrCsiq4Ame37HS+8Mg7AbV2nV1fkKfib3dDcidkJx2EWSVzcd+TL
+#Tl0X5ycJHIGB/mAVVYJ184GqzQYeqGJcxkrB0p006AOgQ31cVe3VzWmMt6PMRUp2
+#d1u/sN8482mY1BBhg+tFrbXq4V6LZLk0srubLibVapSF6FuCCtoVDqcixH+T8G4p
+#kVTuPy54RcOjtmJ9tLlF0igupPVex9TunNOS6yieijtqn3X/eFXmh4IOYW+WXApQ
+#K1D+nw64d82WqHx5wbvC4vwPwHVSxX8GFvmPbOUHG+r5gvCwCm5scbUyAn8+HwET
+#clPYYtE23HiYKK4F8Ldm3tylv6zu41pgZm+j4uT+yZb4MUHTXlIWy4xq2zJW/Szl
+#/fXXai3mjvL+OfwIFvHJCprBzydRl83JPpnFL56V0R/knBT/dhyvlhE1S4y7V95g
+#mfqcsUZQ+AzqTxWpEtP465PrGsgnbuSVYRcVs5yK6UdP1rcfGYYVLZDocNFBRzPp
+#6l1jK6j+NvtCdqqOmYWhiWSh4tOzrQPomg9iji/4u8iMrYEaNj9mXGFWzutB5WU/
+#7JGOrOtljbnrgjXrSZR+2GdY4LJQm2g+BgHEPHO4/8VgRUNhZRdIwjV5WAf/JSgj
+#FrEMqpSSnCoYUAwZPs16J5Cjx+L3HO402yCWK4YGQuKQCV0y6ti3wnH2Ri7QIbow
+#76xiKuR/zux2SqUKvfTaOAmYqYlb1LeYeYWwj6Z5pE22tKfbQMCfWLKYWPKrO0MJ
+#QBSNEx+kzX85BWm2SNfsanGJRj/GJdI58SPqWkeCzrLinhR03YyCM4UmCF64N6TY
+#kkLibbP2e7cJMW6hkduQJM5oN/0EzaQsND7hA2F0JjJ/2WQKZS/FNd3SvAsuAdcr
+#KiaNA6s1UJytKjCxGwqw4rrmfLwsk1kpmDbu12URNO7NrtBuNgmSnJ7KnRiC2WvE
+#s9ZMeQRassACFS8uJs4esMrfZLdXNyz0TtMghyNlHRipvERwyLHw99ThJKQOmvQF
+#NUnaqa8alidi/KjA1gQ3xy5iTOpI2EoyLyWk91MJ1fjZYAOVM1USeUsvrh8tZdbP
+#dP12nar+E6F1BL0H5hMzm3YKEMOKycCxV7U8oZ3xmzpAMuIgn/LbPg/pGY5ZZyu9
+#GG8AYXTcsLJgkPACUjIiv7VRPF3h+XN5FJAldT6AniErItDIjJs3Um0/zPc2Zk8E
+#3K2UajHSW7aZB6/ntirtOLCxNv09xpgq7jk3J794+p38NCRpwk4tZpCYl8UZRhT7
+#PhxXdaKfwrskNxj6gm24PC5yplGnBeC+Wk93pDwaTgRqspWXukaEUGFklDjdTwZL
+#fgaIGQQtC4cotay3clN6VQfkPXNKQPt/rLC+n9FjSTb4579AbMwvIU7gOsNLH05C
+#ALRGxEWIgYPh22Ke/m1YA4lAgC042892iNCNkNztvdFk7oujZA8nZeESyW29R/+G
+#nJv1mQ8COVInV9oA12z8BTVmaafNc+ks+KaRq6G0i6Cqew98CTU1xQzSNjCYYIJb
+#P3qGv+J7A7Xy5lwcAms28ZteqgVW1fvbI7eJYg8d4NjankguXLvuwgTwMcFfIuJK
+#sBHqZdilrNgTVd+ktPRz0Vll7vMUZiZpTggpPvHyQlQwAaBjwReXGbgP27T/4lX+
+#9V3tL45GSoRoynQVg7BpiDgOKCzshU0T3ALs3Ia6FLCJYa8B8YBktL6jG3DhSN3A
+#5TScZla3VpS3KulGhMfysFFQnyM8lahB8QhmEW9KgoehyaLIOZS4sC35Uoy6RaCV
+#u00PeWwrw7F3nXgzh/P9NsYoH0G62gNOkuq5L40kFX/S9LZQEZPeWiXXvGtw+DGg
+#Jf1b8j6cGtKz3PU5udP/l39LRUE5tjYjI5awU6DbwgXkFkCKJTCMKXVGyhHOuaJg
+#lpGGRNAfOvyfc/qxFQk2AQeH0mFQ9mcHQ6RYcEJoLFUL8eDoX526+tzrP+iyR8mC
+#AjT6bumbBdurcUKmtDMHiy2r+sARN1PAX206qxyJAYkPvrG/Dikc9jq7OF8ypFvb
+#UxfaKV9Hs5RGqkQ6Y9sNBAain+Sdfde7yaX/0aMZq/3rAk5H0DRWoFetdOlYKhVh
+#W7smViWrEoNgFZWfRhGZ+LcP9LYdqhINTBlrRDKJSmetQIg9zBQg+ukljaqPV4Og
+#OIGAa1kgS3ON5SiIxft6W/hW4gl7eetB2lF4gj4mU3O8jl2vLGToaGEcaKeyRLcA
+#TRkyytgG2YdrnKKxMGK9SU6OYvSAxTI19I1RzXT9Ube5AUxM/gmP/9xPwpHAuxRi
+#MQFU6vHfL5bwO5wrrokUth8JetGteilVeuZwLLlDhxgfFSle3/wXMU2t9BWPZwDC
+#7TT9Rg4EtkOkuxrQP0preLmVOp5ZoFcGeJ448EpXoXln77k+R+mGAsTUUdblRaq2
+#Z1GPS2IMQ1mAhfR5Ce2nVsgnZZXvg1g2eFSdHco1RV8jI71aqyY3bc7ROiz9waae
+#tB4cLC/BGcTHXs/U4jHawAwd/xmsPqhDMJesdiB+9OAU+CJuenyrbm9IoRRJGVgA
+#LnZhi40VhUZBz9BK9w2yGOOyHx8bBYD5s2Mhz6+wZjg+/AaRySL2QPJVjie+aY5N
+#eRPnkFf643uGC3D2E1hAowdBMqlZQDkL5/Wfc2vKjfcd8hJfYkflfnsWu+47vDPS
+#8UJ35Ux8rQyIj65B7adRxrz94JYHJXcWGeMjlyOewAs53RakOnesWdEZB8JHzj/+
+#2cDF8pyYiJJRFH75njw99zNxIwO8NrpPzFcYgT2iFHrJix/L1csn5r8+gPgocno5
+#DW+t8RWHGMQGsoci9mQsBkALc22Gwwivitb6L2Y3arI+U2fwBL+0R6mKiOzUbcA1
+#j8gEJp//gTR9RuXl2DTfcmZ/9m/Nk/Ipc64Ab4nhIivyBe3sBZ3Bi8NnCgg862Ph
+#FGbtmC+Ct/DTy98yUj6Mr6uuktE7AVjsR3Hl/TA2c0TpczIHT8DX+dHhRqr3z77I
+#jXdb+94CbvtUjdVyPqL6/zexCgv/Gzd3jH/Kks7ihQSLOOgniVPQz1MCPUMDT5GK
+#i2qOuFa3Me7KboQs7StXqDYWNOjGq6OX7Au4lM12MKz22MkdVkokOixUBC5LY1mv
+#fbnvVeBeq0e75UPc220B4oNdbaA6vtCkE6e2waDomwJirawdHXjW5TFXhGNqd1Sp
+#BjFyl99nNQ+72JwtQehZSeN2ly1mE6wYyMQQFsF7vO5BP2KtpbvxVXcMdg3/DUA1
+#k2ySlniuzy+wT+6wEUA5J1JNHiJb7UXGMcBywdcXhEVq3czY/hLDJhyt8OzxKWjJ
+#CuUcNy1bWP1MrNy3bB3Kgh6xUl9wqAUrCBejcCiV2J6gfPmCs2Xe2rl2B+8jryDV
+#5gUrOzOGmubL4Yq5rNI3MdiKFIez5tH/KyQcIuN14qOz0S0RxyqH3FYEHwqefqQU
+#kK1Hn14uwvXNIGLkUmEP9m7NI18SZaZWJqgGIecShZBFmQvnTeNJ6DGi+cGvZyQC
+#qKxctwaT0bfzgwyfBPU9X9jxkWg6wvVxIVoJ2sc9reGOwmYxA+ASxHArSJ/ELotA
+#WQLsIv6i34NXvOXD/ppgK5dxXN2wLztoi10tNb/A0aUN/6d/bA1YN7YbFnwe3za3
+#w8JlYMcD8xxcJofDBzKpntZz0XJjiCI0kA81y5WzBKCQxhWNvtraCs9xYQb988T8
+#dQnIyzruqfnpgUMvBDr7Z9SQJUXhNrE+pD6nDRKKHy7HmYtLiJTyDenlux5yZs9g
+#kQETLPeTAJcUUDuzjggc1ITvnIuuyj1ltuVu/UZiw6r7Q9Xw3OaJaMwEwE3CVoEf
+#SIewSw8fta3/N8XJtbU9z4MjZvH8lhj23PepMxxV8EJjrf0ZcFxyUKp9OnkOjAB0
+#202/sWEBIgODAq6mKa2+0IhVch34jeiEFki6Vu0p5SnHeuFZG/RxkSAheB2b72qm
+#FEHZqplST1gJ/rtfDtSZfJkSmWS2SEkysSgFtHoXq8Q2hOI2B9fnYTqsVnBd3Hx0
+#kvAS66796SpZuNFaE3GCACBCZ3k7BSOvSCk60X5rcvVsLDPGpPVqNEwedWZYytGV
+#YKWpgZxBDrjntbjU2M96L2Ypme5ldDMWinmw3uZiRwAx8OuNIT7KeKV+PCnUA+xa
+#yEH+8apnBBPKoGeiDCTgaLi7BvDUxyjaNViez3QdBEu4sBPddWg7n5PLlLPlRACE
+#KQHcfj0poyohr/OK04aGdROSKaUo3m3elmbXbb1Q9drYZwzUnRDWcnCzS5gEguZV
+#Y9yBbnxplVezWZGQ4B5QaA7C8K8+S0E0AARe+CFX2G3VHwdKB/KkG1ZNUvEFPmCW
+#Lil+PJNDXDt9iz4WbhfuoEuK1nXepRUNH6ZYXbFxxFMrMw8OOMgA2IVzfa0cnoZU
+#6QrqWtRBMsQd8t9O7546PR7smwvtLe1mGTr+mFUyH8+cdiqC8P7MdoajQWVSkf69
+#aNXm+B8ucWxKUhwBT7FOkAsdu/AJg3yhv8gKp+yJjzFw8FPIeQQjIaZWJ9Wsc9e0
+#Mqy2+1wNiYjqti5NoND1uLIbe3PZefYq/VZcQH5sIyAgpYf1mJgcKjcV/OuMpCdu
+#s1DDhG6rPd+m65toGrDAFcJdIhn7AwZOBmGWuCfI5JZkSvtfcNWYbfmSvrkBg5SF
+#LHxJVo/dey7VtEAjsb2g1VeyHg/iKDbsNlhrBGpyvuJAMcPNa4mG0GYYgU/MoTKb
+#oeF4RRNSCxk9X0n2qwikxKIaZlu8S6KUxm0ZHwDAVZmOj/FN7T0HY1hy7A4XPUyw
+#UZQNL/mwAjWTMDpNI1LCn5tkwJmezNO82uJhHmsN8zAuCHmqwL9ncaOWpqsegWxQ
+#sI4DS4rqHVD+qCGjqLyYy0GqdL8JLe94vVbRTSWsg9/jFqti+6Jgc5UN7whnFWK6
+#IOLOPnV/wbagNF+tp18X29uN4+tZHgsNunjmqGzLHDJZwVLksXNJyeJnwGqmAMaD
+#FSpvj0teMWDO/21kA6YnxIiB34uSSxx2JY68ZM0MdtU/3amnsfMwpgJB+DLpufzX
+#187QIY6VzjQ6Sk39YURb5sl5H1nu/ZJ8+BoT0H8t3bzhO6qGbgbUYB3zPlYIENxR
+#S9MbbWRcB5VFhyitR+d8kjke+ElnWpN24NL3e8bo8IkR3rJnV5Hfp2JNEVfEA0JE
+#MfJmtF0ipjSW3xLxRI+RDEnteTnnL9UmC0INHsRPOfIElXl/ScmSEOjEnLFRrtu2
+#qlEF/xKJbEW5kRNLUy3QEm7v0lSq/0TfD0xOUnJUDMgJV5+6w8/1OCP5lV6g9bJ9
+#+ryBNjkRxhK0p4VTWKSL8sqBEjPd7S5sk5kmMrDUe2OqC9aZODqzXViFcndtbEtl
+#Zz/DI8DHpwDkwe2PzAY0Wc7bbVQ5wU9tw/mYOQ7Qtk5N5CL8AUX7QUoQPso4Dj6M
+#KeXjySeFjcgmu0kVWc3+x24GJ13V4PuwKOfOBlMCLMHxv18RlrdvxbILiWZPO+ap
+#HjV1RTBkfFiedBJgV+LKNDy87tsbZh1UB5FjB0aLh0EKTbHgcRBxVLoPiipFO/Ws
+#wBTl2TImASnBvr32CVpqh4eVMo2jBRpRHrTQGA3SC9LDRV5QTUMZvJkIyELYZcaV
+#6gfKkxstjE+eMrSqMWXTBUObLVLQm9oFsRZ2eKhAb65O6wZE5P4bLqnXfDDV/1+M
+#qAtmvQkxc5wvNsUqmxlpdZ0x2Qg11Lcp0BqGsFtUMwHUsPizVm9/Wh/7vtD7JqSj
+#qyzpDdEgOv2Cg6PKDmkPfx329arlUv8uORtbe+94yiH5J12OGx9ZfeIemQFUon4j
+#d4mGaqFhlp36fZnZXNpVz1LTl4PGaOz4U1w0kTrwhxdEoqustcnONGptcnl6ornQ
+#ByotRlKGi53yGClRiI6ru8xuQ1eHub3N7ytg7/F6t+Xv+wAAAAAAAAAAAAAAAAAA
+#AAAAAAAAAAAAAAAHEBkhIiktMg==
 #-----END ML-DSA-87 SIGNATURE-----
 #-----BEGIN SIGNATURE-----
-#MIGIAkIAzJem5unI4F3lMAzm3HsSJPR/9BueH8S/0dG/0l6djMIAFTcZWRytxEUM
-#OPeNCpDXNk8PfQ8z7OJdd7o2nbnMHgkCQgFTxWX8RPk4dJo8Rw6Nnz+jcZxoJHrt
-#s4XbtxrCWpAMngvIEvlkuEYL/OatbQ1xZdOPS3lMMBlJyc6g2Qi/yiMZZQ==
+#MIGIAkIAw9dc1syg6VP3/9SDqmajhSUQh23RUe9HuiG/oEWAxYcwxF4/WLPbQK22
+#UO17EASm1+04Of8ofiAATRoskP4TmC0CQgGzDBCqJVJAuqSZN0lVh29vVjJoGRVh
+#5KnGdaIBNCbLwndVc00qjJBnTVzmNl68JGLs1WFAO1r+t7Uo1x1gjM4Kog==
 #-----END SIGNATURE-----
