@@ -2,6 +2,7 @@
 # Auto SSH-Key - Changelog #
 #==========================#
 
+v1.2.8-final transition to ECDSA P-521 + ML-DSA-87 signing.
 v1.2.7-transition to SIGMON signing.
 v1.2.6-minor updates.
 v1.2.5-menu fixes, fix :bad number on older routers.
